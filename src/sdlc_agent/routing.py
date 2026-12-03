@@ -20,6 +20,7 @@ TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}
 
 
 def verify_signature(secret: str, body: bytes, signature: str | None) -> bool:
+    secret = secret.strip()  # a secret pasted into a settings form often carries a trailing newline
     if not secret or not signature or not signature.startswith("sha256="):
         return False
     expected = "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
