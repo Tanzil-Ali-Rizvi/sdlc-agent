@@ -114,6 +114,8 @@ class LLM:
     ):
         if not models:
             raise ValueError("no models configured")
+        if not api_key:
+            raise ValueError("no model API key configured (AGENT_LLM_API_KEY)")
         self.base_url, self.api_key, self.models = base_url.rstrip("/"), api_key, models
         self.max_tokens_per_call, self.budget, self.max_wait_s = max_tokens_per_call, budget, max_wait_s
         self.windows = {m: Window(tpm) for m in models}

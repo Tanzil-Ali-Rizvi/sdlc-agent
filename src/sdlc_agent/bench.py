@@ -180,7 +180,7 @@ async def run(source: Path, work: Path, out_dir: Path, only: list[str], host_pac
                   max_tokens_per_call=s.llm_max_tokens_per_call, budget=s.run_budget_tokens)  # fmt: skip
         r = await run_task(task, source, work, llm)
         results.append(r)
-        if r["status"] != "deferred":
+        if r["status"] not in ("deferred", "error"):  # infrastructure failures are retried, not scored
             board[task["id"]] = {k: v for k, v in r.items() if k != "steps"} | {
                 "agent_version": version,
                 "run": stamp,
