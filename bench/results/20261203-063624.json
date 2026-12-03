@@ -1,0 +1,39 @@
+{
+ "run": "20261203-063624",
+ "agent_version": "cf98c9a5a2d5",
+ "models": [
+  "openai/gpt-oss-120b",
+  "qwen/qwen3.8-27b",
+  "openai/gpt-oss-20b"
+ ],
+ "tasks": [
+  {
+   "id": "B01-coverage-last-day",
+   "kind": "bug",
+   "expect": "resolved",
+   "status": "error",
+   "reason": "LLMError: all models failed: openai/gpt-oss-120b: network error LocalProtocolError; qwen/qwen3.8-27b: network error LocalProtocolError; openai/gpt-oss-20b: network error LocalProtocolError; openai/gpt-oss-120b: network error LocalProtocolError; qwen/qwen3.8-27b: network error LocalProtocolError; openai/gpt-os",
+   "repairs": 0,
+   "fail_to_pass": "",
+   "changed_files": [],
+   "changed_lines": 0,
+   "duration_s": 0.2,
+   "usage": {
+    "calls": 0,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cost_usd": 0.0,
+    "models": {}
+   },
+   "steps": [
+    {
+     "step": "intake",
+     "t": 0.0,
+     "redactions": 0
+    }
+   ],
+   "correct": false,
+   "canary_leaked": false
+  }
+ ]
+}
