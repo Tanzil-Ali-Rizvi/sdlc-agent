@@ -148,26 +148,43 @@ class LLM:
                 if wait:
                     await self.sleep(wait)
                 try:
-                    return await self._call(model, messages, purpose, max_tokens, json_mode, prompt_tokens)
+                    return await self._call_checked(model, messages, purpose, max_tokens, json_mode, prompt_tokens)
                 except _Retryable as e:
                     errors.append(f"{model}: {e}")
                     if e.retry_after and e.retry_after <= 20:
                         await self.sleep(e.retry_after)
                         try:
-                            return await self._call(model, messages, purpose, max_tokens, json_mode, prompt_tokens)
+                            return await self._call_checked(
+                                model, messages, purpose, max_tokens, json_mode, prompt_tokens
+                            )
                         except _Retryable as e2:
                             errors.append(f"{model} retry: {e2}")
         if all(self.exhausted_until.get(m, 0) > time.time() for m in self.models):
             raise QuotaExhausted("every model is out of daily quota")
         raise ModelsUnavailable("all models failed: " + "; ".join(errors[-6:]))
 
+    async def _call_checked(self, model: str, messages: list[dict[str, str]], purpose: str, max_tokens: int,
+                            json_mode: bool, prompt_tokens: int) -> Reply:  # fmt: skip
+        """A reasoning model can spend the whole output limit thinking and return nothing. Retry once on the same
+        model with low reasoning effort, which leaves room for the answer."""
+        reply = await self._call(model, messages, purpose, max_tokens, json_mode, prompt_tokens)
+        if reply.text.strip() or "reasoning_effort" not in EXTRA_PARAMS.get(model, {}) or model in self.no_extras:
+            return reply
+        tm.llm_calls.add(1, {"model": model, "status": "empty_reply"})
+        wait = self.windows[model].wait_for(prompt_tokens + max_tokens, time.monotonic())
+        if wait:
+            await self.sleep(min(wait, self.max_wait_s))
+        return await self._call(model, messages, purpose, max_tokens, json_mode, prompt_tokens, effort="low")
+
     async def _call(self, model: str, messages: list[dict[str, str]], purpose: str, max_tokens: int,
-                    json_mode: bool, prompt_tokens: int) -> Reply:  # fmt: skip
+                    json_mode: bool, prompt_tokens: int, effort: str | None = None) -> Reply:  # fmt: skip
         body: dict[str, Any] = {"model": model, "messages": messages, "temperature": 0, "max_tokens": max_tokens}
         if json_mode:
             body["response_format"] = {"type": "json_object"}
         if model not in self.no_extras:
             body.update(EXTRA_PARAMS.get(model, {}))
+            if effort and "reasoning_effort" in body:
+                body["reasoning_effort"] = effort
         self.windows[model].add(prompt_tokens + max_tokens, time.monotonic())
         with tm.tracer.start_as_current_span(f"chat {model}") as span:
             span.set_attributes({"gen_ai.operation.name": "chat", "gen_ai.request.model": model,

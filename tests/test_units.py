@@ -188,3 +188,10 @@ def test_not_found_error_shows_real_lines(tmp_path: Path) -> None:
     with pytest.raises(edits.EditError) as e:
         edits.apply(tmp_path, [edits.Edit("a.py", "quantity = int(val)\n", "q\n")])
     assert "quantity = int(value)" in str(e.value)
+
+
+async def test_empty_reasoning_reply_retried_with_low_effort(make_llm) -> None:  # type: ignore[no-untyped-def]
+    llm, script = make_llm(["", "the answer"], models=["openai/gpt-oss-20b"])
+    reply = await llm.chat([{"role": "user", "content": "q"}], "t")
+    assert reply.text == "the answer"
+    assert script.requests[0]["reasoning_effort"] == "medium" and script.requests[1]["reasoning_effort"] == "low"
