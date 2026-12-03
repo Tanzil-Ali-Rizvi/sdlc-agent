@@ -1,0 +1,226 @@
+{
+ "folder": "sdlc-agent",
+ "interval_seconds": 300,
+ "rules": [
+  {
+   "uid": "sdlc-agent-errors",
+   "title": "Agent runs ending in error",
+   "ruleGroup": "sdlc-agent",
+   "condition": "C",
+   "for": "0m",
+   "noDataState": "OK",
+   "execErrState": "Error",
+   "labels": {
+    "service": "sdlc-agent",
+    "severity": "page"
+   },
+   "annotations": {
+    "summary": "3 or more agent runs ended in error in the last hour",
+    "runbook_url": "https://github.com/Tanzil-Ali-Rizvi/sdlc-agent/blob/main/docs/runbooks/runs-failing.md"
+   },
+   "data": [
+    {
+     "refId": "A",
+     "relativeTimeRange": {
+      "from": 3600,
+      "to": 0
+     },
+     "datasourceUid": "grafanacloud-prom",
+     "model": {
+      "refId": "A",
+      "expr": "sum(max_over_time(agent_runs_total{service_name=\"sdlc-agent\",status=\"error\"}[1h])) or vector(0)",
+      "instant": true
+     }
+    },
+    {
+     "refId": "C",
+     "datasourceUid": "__expr__",
+     "relativeTimeRange": {
+      "from": 0,
+      "to": 0
+     },
+     "model": {
+      "refId": "C",
+      "type": "threshold",
+      "expression": "A",
+      "conditions": [
+       {
+        "evaluator": {
+         "type": "gt",
+         "params": [
+          2
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "uid": "sdlc-agent-models-failing",
+   "title": "Most model calls failing",
+   "ruleGroup": "sdlc-agent",
+   "condition": "C",
+   "for": "0m",
+   "noDataState": "OK",
+   "execErrState": "Error",
+   "labels": {
+    "service": "sdlc-agent",
+    "severity": "ticket"
+   },
+   "annotations": {
+    "summary": "More than half of model calls failed over 6 hours (quota, rate limits or a provider outage)",
+    "runbook_url": "https://github.com/Tanzil-Ali-Rizvi/sdlc-agent/blob/main/docs/runbooks/quota-exhausted.md"
+   },
+   "data": [
+    {
+     "refId": "A",
+     "relativeTimeRange": {
+      "from": 21600,
+      "to": 0
+     },
+     "datasourceUid": "grafanacloud-prom",
+     "model": {
+      "refId": "A",
+      "expr": "(sum(max_over_time(agent_llm_calls_total{service_name=\"sdlc-agent\",status!=\"ok\"}[6h])) or vector(0)) / clamp_min(sum(max_over_time(agent_llm_calls_total{service_name=\"sdlc-agent\"}[6h])), 5)",
+      "instant": true
+     }
+    },
+    {
+     "refId": "C",
+     "datasourceUid": "__expr__",
+     "relativeTimeRange": {
+      "from": 0,
+      "to": 0
+     },
+     "model": {
+      "refId": "C",
+      "type": "threshold",
+      "expression": "A",
+      "conditions": [
+       {
+        "evaluator": {
+         "type": "gt",
+         "params": [
+          0.5
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "uid": "sdlc-agent-policy-block",
+   "title": "Guardrail blocked a run",
+   "ruleGroup": "sdlc-agent",
+   "condition": "C",
+   "for": "0m",
+   "noDataState": "OK",
+   "execErrState": "Error",
+   "labels": {
+    "service": "sdlc-agent",
+    "severity": "info"
+   },
+   "annotations": {
+    "summary": "A guardrail stopped an agent run: look at what it tried to change",
+    "runbook_url": "https://github.com/Tanzil-Ali-Rizvi/sdlc-agent/blob/main/docs/runbooks/runs-failing.md"
+   },
+   "data": [
+    {
+     "refId": "A",
+     "relativeTimeRange": {
+      "from": 3600,
+      "to": 0
+     },
+     "datasourceUid": "grafanacloud-prom",
+     "model": {
+      "refId": "A",
+      "expr": "sum(max_over_time(agent_policy_blocks_total{service_name=\"sdlc-agent\"}[1h])) or vector(0)",
+      "instant": true
+     }
+    },
+    {
+     "refId": "C",
+     "datasourceUid": "__expr__",
+     "relativeTimeRange": {
+      "from": 0,
+      "to": 0
+     },
+     "model": {
+      "refId": "C",
+      "type": "threshold",
+      "expression": "A",
+      "conditions": [
+       {
+        "evaluator": {
+         "type": "gt",
+         "params": [
+          0
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "uid": "sdlc-agent-webhook-signature",
+   "title": "Webhooks failing signature checks",
+   "ruleGroup": "sdlc-agent",
+   "condition": "C",
+   "for": "0m",
+   "noDataState": "OK",
+   "execErrState": "Error",
+   "labels": {
+    "service": "sdlc-agent",
+    "severity": "ticket"
+   },
+   "annotations": {
+    "summary": "Several webhook deliveries failed signature verification: a secret mismatch, or someone probing the endpoint",
+    "runbook_url": "https://github.com/Tanzil-Ali-Rizvi/sdlc-agent/blob/main/docs/runbooks/gateway-down.md"
+   },
+   "data": [
+    {
+     "refId": "A",
+     "relativeTimeRange": {
+      "from": 3600,
+      "to": 0
+     },
+     "datasourceUid": "grafanacloud-prom",
+     "model": {
+      "refId": "A",
+      "expr": "sum(max_over_time(agent_webhooks_total{service_name=\"sdlc-agent\",result=\"bad_signature\"}[1h])) or vector(0)",
+      "instant": true
+     }
+    },
+    {
+     "refId": "C",
+     "datasourceUid": "__expr__",
+     "relativeTimeRange": {
+      "from": 0,
+      "to": 0
+     },
+     "model": {
+      "refId": "C",
+      "type": "threshold",
+      "expression": "A",
+      "conditions": [
+       {
+        "evaluator": {
+         "type": "gt",
+         "params": [
+          2
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

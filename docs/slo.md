@@ -13,8 +13,9 @@ Measured from the telemetry the gateway and the runners export to Grafana Cloud 
 benchmark (`bench.yml`) and the failing runs have been looked at. If gateway availability falls below objective,
 the next deploy must include the fix or a documented cause.
 
-**Alerts** (Grafana alert rules, [`deploy/grafana/alerts.yaml`](../deploy/grafana/alerts.yaml)):
-- runs ending in `error`: 3 or more in an hour
-- no successful model call for 6 hours while runs are being attempted (quota or provider outage)
-- policy blocks: any (informational: a human should look at what the agent tried to do)
+**Alerts** (Grafana alert rules, evaluated every 5 minutes, [`deploy/grafana/alerts.json`](../deploy/grafana/alerts.json)):
+- runs ending in `error`: 3 or more in an hour (page)
+- more than half of model calls failing over 6 hours: quota, rate limits or a provider outage (ticket)
+- webhook deliveries failing signature checks: 3 or more in an hour (ticket)
+- a guardrail blocked a run (info: a human should look at what the agent tried to do)
 - gateway: the uptime probe opens an `incident` issue in this repository on the first failed probe
