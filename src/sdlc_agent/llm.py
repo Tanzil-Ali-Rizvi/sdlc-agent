@@ -177,7 +177,11 @@ class LLM:
                 tm.llm_calls.add(1, {"model": model, "status": "network"})
                 raise _Retryable(f"network error {type(e).__name__}") from e
             span.set_attribute("http.response.status_code", r.status_code)
-            if r.status_code == 400 and model not in self.no_extras and EXTRA_PARAMS.get(model):
+            if r.status_code == 400 and "json_validate_failed" in r.text:  # ran out of tokens mid-JSON: try another
+                tm.llm_calls.add(1, {"model": model, "status": "bad_json"})
+                raise _Retryable("could not produce valid JSON within the token limit")
+            if (r.status_code == 400 and model not in self.no_extras and EXTRA_PARAMS.get(model)
+                    and re.search(r"param|property|unsupported|reasoning", r.text, re.I)):  # fmt: skip
                 self.no_extras.add(model)  # an unsupported extra parameter: retry once without them
                 return await self._call(model, messages, purpose, max_tokens, json_mode, prompt_tokens)
             if r.status_code == 429:

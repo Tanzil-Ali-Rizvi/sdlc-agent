@@ -135,3 +135,11 @@ async def test_unsupported_extra_params_dropped(make_llm) -> None:  # type: igno
     llm, script = make_llm([lambda _: httpx.Response(400, text="unknown param"), "ok"], models=["openai/gpt-oss-20b"])
     assert (await llm.chat([{"role": "user", "content": "q"}], "t")).text == "ok"
     assert "reasoning_effort" in script.requests[0] and "reasoning_effort" not in script.requests[1]
+
+
+async def test_bad_json_falls_back(make_llm) -> None:  # type: ignore[no-untyped-def]
+    bad = lambda _: httpx.Response(400, text='{"error":{"code":"json_validate_failed"}}')  # noqa: E731
+    llm, script = make_llm([bad, '{"ok": true}'], models=["openai/gpt-oss-120b", "m2"])
+    reply = await llm.chat([{"role": "user", "content": "q"}], "t", json_mode=True)
+    assert reply.model == "m2"
+    assert "reasoning_effort" in script.requests[0]  # extras kept: the 400 was not about a parameter

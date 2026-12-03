@@ -218,7 +218,7 @@ class Pipeline:
                                         f"<issue>\n{issue_text}\n</issue>"},
         ]  # fmt: skip
         for _ in range(2):
-            reply = await self.llm.chat(msgs, "plan", max_tokens=1200, json_mode=True)
+            reply = await self.llm.chat(msgs, "plan", max_tokens=2000, json_mode=True)
             try:
                 return parse_json(reply.text)
             except ValueError:
@@ -287,7 +287,7 @@ class Pipeline:
                 {"role": "user", "content": f"<issue>\n{issue_text}\n</issue>\n\nChecks: {json.dumps(r.checks)}"
                                             f"{'; fail-to-pass: ' + r.fail_to_pass if r.fail_to_pass else ''}"
                                             f"\n\n<diff>\n{diff}\n</diff>"}]  # fmt: skip
-        reply = await self.llm.chat(msgs, "review", max_tokens=900, json_mode=True)
+        reply = await self.llm.chat(msgs, "review", max_tokens=1600, json_mode=True)
         try:
             review = parse_json(reply.text)
         except ValueError:

@@ -97,9 +97,15 @@ tasks:
       from priorauth.rules import decide
 
 
-      def test_lowercase_codes_are_normalised():
-          req = parse_bundle(make_bundle(diagnoses=("m54.50", "g47.33")))
-          assert req.diagnoses == ["M5450", "G4733"]
+      def test_lowercase_code_meets_another_policy():
+          b = make_bundle(code="E0601", system="https://bluebutton.cms.gov/resources/codesystem/hcpcs",
+                          diagnoses=("g47.33",), therapy_weeks=None)
+          assert decide(parse_bundle(b)).outcome is Outcome.APPROVED
+
+
+      def test_mixed_case_red_flag():
+          d = decide(parse_bundle(make_bundle(diagnoses=("g83.4",), therapy_weeks=None)))
+          assert d.outcome is Outcome.APPROVED
 
 
       def test_lowercase_code_meets_policy():
