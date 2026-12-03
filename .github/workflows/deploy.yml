@@ -48,8 +48,7 @@ jobs:
           q=""; case "$org" in team_*) q="?teamId=$org";; esac
           curl -fsS -X PATCH "https://api.vercel.com/v9/projects/$pid$q" -H "Authorization: Bearer $VERCEL_TOKEN" \
             -H "Content-Type: application/json" -d '{"ssoProtection": null}' > /dev/null
-      - name: Staged production deployment (receives no traffic yet)
-        id: stage
+      - name: Sync configuration to the project's production environment (from GitHub secrets)
         env:
           APP_ID: ${{ vars.AGENT_GITHUB_APP_ID }}
           ALLOWED: ${{ vars.AGENT_ALLOWED_REPOS }}
@@ -58,11 +57,25 @@ jobs:
           OTLP_ENDPOINT: ${{ secrets.OTEL_EXPORTER_OTLP_ENDPOINT }}
           OTLP_HEADERS: ${{ secrets.OTEL_EXPORTER_OTLP_HEADERS }}
         run: |
-          url=$(vercel deploy --prod --skip-domain --yes --token "$VERCEL_TOKEN" $VERCEL_SCOPE \
-            -e AGENT_GITHUB_APP_ID="$APP_ID" -e AGENT_ALLOWED_REPOS="$ALLOWED" \
-            -e AGENT_GITHUB_PRIVATE_KEY="$KEY" -e AGENT_GITHUB_WEBHOOK_SECRET="$HOOK" \
-            -e OTEL_EXPORTER_OTLP_ENDPOINT="$OTLP_ENDPOINT" -e OTEL_EXPORTER_OTLP_HEADERS="$OTLP_HEADERS" \
-            -e AGENT_ENVIRONMENT=production)
+          org=$(jq -r .orgId .vercel/project.json); pid=$(jq -r .projectId .vercel/project.json)
+          q="?upsert=true"; case "$org" in team_*) q="$q&teamId=$org";; esac
+          put() {  # key, value: encrypted, production only; values never echoed
+            jq -n --arg k "$1" --arg v "$2" '{key:$k, value:$v, type:"encrypted", target:["production"]}' |
+              curl -fsS -o /dev/null -X POST "https://api.vercel.com/v10/projects/$pid/env$q" \
+                -H "Authorization: Bearer $VERCEL_TOKEN" -H "Content-Type: application/json" -d @- \
+              || { echo "::error::could not set $1"; exit 1; }
+          }
+          put AGENT_GITHUB_APP_ID "$APP_ID"
+          put AGENT_ALLOWED_REPOS "$ALLOWED"
+          put AGENT_GITHUB_PRIVATE_KEY "$KEY"
+          put AGENT_GITHUB_WEBHOOK_SECRET "$HOOK"
+          put OTEL_EXPORTER_OTLP_ENDPOINT "$OTLP_ENDPOINT"
+          put OTEL_EXPORTER_OTLP_HEADERS "$OTLP_HEADERS"
+          put AGENT_ENVIRONMENT production
+      - name: Staged production deployment (receives no traffic yet)
+        id: stage
+        run: |
+          url=$(vercel deploy --prod --skip-domain --yes --token "$VERCEL_TOKEN" $VERCEL_SCOPE)
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "Staged: $url" >> "$GITHUB_STEP_SUMMARY"
       - name: Smoke test the staged deployment
