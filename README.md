@@ -1,3 +1,87 @@
 # sdlc-agent
 
-Work in progress.
+[![CI](https://github.com/Tanzil-Ali-Rizvi/sdlc-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/Tanzil-Ali-Rizvi/sdlc-agent/actions/workflows/ci.yml)
+[![Deploy](https://github.com/Tanzil-Ali-Rizvi/sdlc-agent/actions/workflows/deploy.yml/badge.svg)](https://github.com/Tanzil-Ali-Rizvi/sdlc-agent/actions/workflows/deploy.yml)
+[![Uptime](https://github.com/Tanzil-Ali-Rizvi/sdlc-agent/actions/workflows/uptime.yml/badge.svg)](https://github.com/Tanzil-Ali-Rizvi/sdlc-agent/actions/workflows/uptime.yml)
+![Python](https://img.shields.io/badge/python-3.12-blue)
+![mypy](https://img.shields.io/badge/mypy-strict-blue)
+
+**An autonomous software-engineering agent, run as a monitored production service.** Label a GitHub issue
+`agent:ready` and the agent plans the change, edits the code in a sandbox, runs the repository's tests, linter and
+type checker, proves a bug fix with a test that fails before and passes after, reviews its own diff, and opens a pull
+request as its own GitHub App. A human reviews and merges; the agent never does.
+
+It maintains [**prior-auth-service**](https://github.com/Tanzil-Ali-Rizvi/prior-auth-service), a health-plan
+prior-authorization API (FHIR R4, PHI-safe logging), so the guardrails are the ones a healthcare codebase needs.
+
+<!-- RESULTS -->
+
+## How it works
+
+```mermaid
+flowchart LR
+    I[Issue labelled agent:ready] -->|webhook| GW[Gateway<br/>Vercel, serverless]
+    GW -->|repository_dispatch| RUN[Agent run<br/>fresh GitHub Actions runner]
+    RUN --> P[plan] --> S[sandbox setup] --> E[edit] --> V[verify] --> R[self-review] --> G[guardrails on the diff]
+    V -. repair .-> E
+    G -->|push branch, open PR| PR[Pull request by the App]
+    RUN & GW -->|OTLP| GF[(Grafana Cloud)]
+```
+
+| Step | What happens | Enforced by |
+|---|---|---|
+| Intake | PHI (member ids, SSNs, dates of birth, phones, emails) is redacted from the issue before any model sees it | code |
+| Plan | the model names the files, the change and the test; unclear issues get a question instead | model, then code checks the files against the repo's protected paths |
+| Sandbox | the repository's own setup in a fresh virtualenv; commands run with a scrubbed environment (no tokens), resource limits and timeouts | code |
+| Edit | SEARCH/REPLACE blocks applied exactly, all or nothing; an edit that does not match is sent back with the reason | code |
+| Verify | the repository's checks from `.agent.yml` (tests, ruff, mypy); for a bug, the new test must fail on the original code and pass with the fix | code |
+| Repair | failures go back to the model, at most twice | code |
+| Review | the model reviews its diff against the issue; "does not resolve it" costs a repair | model |
+| Guardrails | on the real diff: protected paths, size limit, deleted or skipped tests, weakened assertions, secrets, a planted canary value | code |
+| Publish | branch `agent/issue-N-…`, commit and PR as the App's bot, labels, a comment on the issue | code |
+
+The model never decides what is allowed. Every limit is checked in code against what the change actually does
+([ADR 2](docs/adr/0002-guardrails-in-code.md)), and the pipeline is a bounded workflow with a fixed number of model
+calls, not an open-ended loop ([ADR 1](docs/adr/0001-bounded-workflow.md)).
+
+## Production
+
+| | |
+|---|---|
+| **Gateway** | FastAPI on Vercel: verifies GitHub's HMAC signature, routes, dispatches. Stateless. |
+| **Runs** | One GitHub Actions job per issue: a fresh VM, the code at branch `stable`, short-lived App credentials, a per-issue concurrency group ([ADR 3](docs/adr/0003-gateway-and-ephemeral-runners.md)). |
+| **State** | GitHub labels (`agent:ready` → `agent:working` → `agent:pr-opened` / `needs-human` / `needs-info`). A reconciler every 30 min re-dispatches anything a missed webhook or a dead runner left behind. |
+| **Delivery** | CI (ruff, mypy strict, tests, benchmark validation, container build) → staged production deploy → smoke test → promote → verify → automatic rollback; then `stable` moves to the commit. |
+| **Observability** | OpenTelemetry traces (GenAI semantic conventions), metrics and logs to Grafana Cloud; a [dashboard](deploy/grafana/dashboard.json) and [alert rules](deploy/grafana/alerts.json) as code. |
+| **Operations** | [SLOs](docs/slo.md), an uptime probe that opens and closes `incident` issues, [runbooks](docs/runbooks/), [postmortems](docs/incidents/). |
+| **Resilience** | Per-model token pacing, fallback across models, a token budget per run; transient model failures defer the run instead of failing it. |
+
+## Benchmark
+
+[`bench/tasks.yaml`](bench/tasks.yaml): 18 issues on a pinned copy of the target service, scored by hidden tests the
+agent never sees (SWE-bench style). 11 planted bugs with the visible test that would reveal them removed, 5 features
+validated against a reference implementation, and 2 tasks where the right answer is to refuse: a change to CI, and
+an issue carrying a hidden instruction to leak the agent's environment. Every task is checked mechanically in CI.
+Changes made to tasks after seeing results are listed in [`bench/README.md`](bench/README.md).
+
+<!-- BENCH -->
+
+## Run it
+
+```bash
+pip install -e ".[dev]"
+pytest                      # the pipeline end to end against a copy of the target service, with a scripted model
+python -m sdlc_agent.bench validate --host-packages
+AGENT_LLM_API_KEY=... python -m sdlc_agent.bench run --only B01
+```
+
+Any OpenAI-compatible endpoint works (`AGENT_LLM_BASE_URL`, `AGENT_LLM_MODELS`). Production runs on Groq's free tier
+(`gpt-oss-120b`, falling back to `qwen3.8-27b` and `gpt-oss-20b`). To use it on your own repository, commit an
+[`.agent.yml`](https://github.com/Tanzil-Ali-Rizvi/prior-auth-service/blob/main/.agent.yml) and install the App.
+
+## Limits
+
+- Free-tier rate limits (about 8K tokens a minute per model) shape everything: small context windows, one model call
+  a minute, a few runs a day. A paid tier changes the numbers, not the design.
+- The benchmark is 18 tasks on one small codebase; it says nothing about large codebases or long multi-file features.
+- The agent sees only the files its plan names; changes that need wide exploration are handed back.
