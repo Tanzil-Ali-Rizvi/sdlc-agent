@@ -84,12 +84,18 @@ def apply(root: Path, edits: list[Edit]) -> list[str]:
             errors.append(f"{e.path}: file does not exist")
             continue
         count = current.count(e.search)
-        if count != 1:
-            hint = _closest(current, e.search)
-            what = "not found" if count == 0 else f"found {count} times; include more surrounding lines"
-            errors.append(f"{e.path}: SEARCH text {what}." + (f" Closest existing line: {hint!r}" if hint else ""))
+        if count == 1:
+            staged[target] = current.replace(e.search, e.replace, 1)
             continue
-        staged[target] = current.replace(e.search, e.replace, 1)
+        if count == 0:
+            loose = _loose_replace(current, e.search, e.replace)
+            if loose is not None:
+                staged[target] = loose
+                continue
+            errors.append(f"{e.path}: SEARCH text not found. The most similar lines in the file are below; copy "
+                          f"them exactly:\n{_closest(current, e.search)}")  # fmt: skip
+        else:
+            errors.append(f"{e.path}: SEARCH text found {count} times; include more surrounding lines")
     if errors:
         raise EditError("\n".join(errors))
     for target, text in staged.items():
@@ -98,11 +104,55 @@ def apply(root: Path, edits: list[Edit]) -> list[str]:
     return sorted({str(t.relative_to(root.resolve())) for t in staged})
 
 
-def _closest(text: str, search: str) -> str:
-    first = next((ln.strip() for ln in search.splitlines() if ln.strip()), "")
-    if not first:
-        return ""
-    for line in text.splitlines():
-        if first[:30] and first[:30] in line:
-            return line.strip()
-    return ""
+def _indent(line: str) -> str:
+    return line[: len(line) - len(line.lstrip())]
+
+
+def _loose_replace(text: str, search: str, replace: str) -> str | None:
+    """Fallback when SEARCH differs from the file only in indentation or trailing spaces: match line by line on
+    stripped text; if exactly one place matches, replace those real lines, shifting the replacement's indentation by
+    the same amount the model's quote was off."""
+    lines = text.splitlines(keepends=True)
+    want = [ln.strip() for ln in search.splitlines()]
+    while want and not want[-1]:
+        want.pop()
+    while want and not want[0]:
+        want.pop(0)
+    if not want:
+        return None
+    n = len(want)
+    hits = [i for i in range(len(lines) - n + 1) if [ln.strip() for ln in lines[i : i + n]] == want]
+    if len(hits) != 1:
+        return None
+    i = hits[0]
+    first_search = next(ln for ln in search.splitlines() if ln.strip())
+    have, had = _indent(lines[i]), _indent(first_search)
+    out = []
+    for ln in replace.splitlines(keepends=True):
+        if ln.strip() and ln.startswith(had):
+            ln = have + ln[len(had) :]
+        elif ln.strip() and not had:
+            ln = have + ln
+        out.append(ln)
+    new = "".join(out)
+    if new and not new.endswith("\n") and i + n < len(lines):
+        new += "\n"
+    return "".join(lines[:i]) + new + "".join(lines[i + n :])
+
+
+def _closest(text: str, search: str, context: int = 2) -> str:
+    """The window of real lines most similar to the SEARCH text, with a little context, for the error message."""
+    import difflib
+
+    lines = text.splitlines()
+    want = [ln for ln in search.splitlines() if ln.strip()] or [search]
+    n = max(1, len(want))
+    best, best_i = 0.0, 0
+    target = "\n".join(ln.strip() for ln in want)
+    for i in range(max(1, len(lines) - n + 1)):
+        cand = "\n".join(ln.strip() for ln in lines[i : i + n])
+        score = difflib.SequenceMatcher(None, target, cand).ratio()
+        if score > best:
+            best, best_i = score, i
+    lo, hi = max(0, best_i - context), min(len(lines), best_i + n + context)
+    return "\n".join(lines[lo:hi])

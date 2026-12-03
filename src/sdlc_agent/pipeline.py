@@ -242,7 +242,8 @@ class Pipeline:
         purpose = "edit" if not feedback else "repair"
         reply = await self.llm.chat(msgs, purpose, max_tokens=2000)
         if not edits.parse(reply.text):  # usually the output limit was spent on reasoning: one retry with more room
-            self.step("edit_retry", reason="no edit blocks in the reply")
+            self.step("edit_retry", reason="no edit blocks in the reply", model=reply.model,
+                      reply_chars=len(reply.text), output_tokens=reply.output_tokens)  # fmt: skip
             reply = await self.llm.chat(msgs, purpose, max_tokens=3200)
         return reply.text
 

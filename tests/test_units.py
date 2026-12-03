@@ -174,3 +174,17 @@ async def test_all_models_rate_limited_is_transient(make_llm) -> None:  # type: 
     llm, _ = make_llm([limited] * 4)
     with pytest.raises(ModelsUnavailable):
         await llm.chat([{"role": "user", "content": "q"}], "t")
+
+
+def test_loose_match_on_indentation(tmp_path: Path) -> None:
+    (tmp_path / "a.py").write_text("def f():\n    x = 1\n    return x\n")
+    # the model quoted without indentation
+    edits.apply(tmp_path, [edits.Edit("a.py", "x = 1\nreturn x\n", "x = 2\nreturn x\n")])
+    assert (tmp_path / "a.py").read_text() == "def f():\n    x = 2\n    return x\n"
+
+
+def test_not_found_error_shows_real_lines(tmp_path: Path) -> None:
+    (tmp_path / "a.py").write_text("a = 1\nquantity = int(value)\nb = 2\n")
+    with pytest.raises(edits.EditError) as e:
+        edits.apply(tmp_path, [edits.Edit("a.py", "quantity = int(val)\n", "q\n")])
+    assert "quantity = int(value)" in str(e.value)
