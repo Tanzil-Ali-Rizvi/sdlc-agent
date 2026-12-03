@@ -238,8 +238,12 @@ class Pipeline:
                 "\n\nYour previous attempt is already applied to the files above. It has this problem; "
                 f"fix it:\n{feedback}"
             )
-        reply = await self.llm.chat([{"role": "system", "content": prompts.EDIT}, {"role": "user", "content": user}],
-                                    "edit" if not feedback else "repair", max_tokens=2000)  # fmt: skip
+        msgs = [{"role": "system", "content": prompts.EDIT}, {"role": "user", "content": user}]
+        purpose = "edit" if not feedback else "repair"
+        reply = await self.llm.chat(msgs, purpose, max_tokens=2000)
+        if not edits.parse(reply.text):  # usually the output limit was spent on reasoning: one retry with more room
+            self.step("edit_retry", reason="no edit blocks in the reply")
+            reply = await self.llm.chat(msgs, purpose, max_tokens=3200)
         return reply.text
 
     def _apply(self, reply: str) -> str | None:

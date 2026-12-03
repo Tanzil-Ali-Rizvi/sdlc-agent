@@ -18,11 +18,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-BLOCK = re.compile(
-    r"^(?P<path>[^\n`]+?)\s*\n(?:```[^\n]*\n)?<<<<<<< SEARCH\n"
-    r"(?P<search>.*?)^=======\n(?P<replace>.*?)^>>>>>>> REPLACE",
-    re.M | re.S,
-)
+MARKER = re.compile(r"^<<<<<<< SEARCH\n(?P<search>.*?)^=======\n(?P<replace>.*?)^>>>>>>> REPLACE[ \t]*$", re.M | re.S)
+PATHLIKE = re.compile(r"^[\w./-]+\.[A-Za-z0-9]+$|^[\w./-]*/[\w.-]+$")
 
 
 @dataclass(frozen=True)
@@ -36,12 +33,26 @@ class EditError(ValueError):
     pass
 
 
+def _path_before(text: str, start: int) -> str:
+    """The file a block belongs to: the nearest line above it that looks like a path (models often put a sentence
+    of explanation, a code fence or a blank line between the path and the block)."""
+    for line in reversed(text[:start].splitlines()[-4:]):
+        cand = line.strip().strip("`*:").strip()
+        cand = cand.removeprefix("File:").strip().removeprefix("./")
+        if PATHLIKE.match(cand) and not cand.startswith(("<<<", ">>>", "===")):
+            return cand
+    return ""
+
+
 def parse(text: str) -> list[Edit]:
-    edits = []
-    for m in BLOCK.finditer(text or ""):
-        path = m["path"].strip().strip("`*").strip()
-        path = path.removeprefix("./")
+    edits: list[Edit] = []
+    last = ""
+    for m in MARKER.finditer(text or ""):
+        path = _path_before(text, m.start()) or last  # consecutive blocks for one file may omit the path
+        if not path:
+            continue
         edits.append(Edit(path=path, search=m["search"], replace=m["replace"]))
+        last = path
     return edits
 
 

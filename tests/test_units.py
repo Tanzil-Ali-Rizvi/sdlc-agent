@@ -143,3 +143,19 @@ async def test_bad_json_falls_back(make_llm) -> None:  # type: ignore[no-untyped
     reply = await llm.chat([{"role": "user", "content": "q"}], "t", json_mode=True)
     assert reply.model == "m2"
     assert "reasoning_effort" in script.requests[0]  # extras kept: the 400 was not about a parameter
+
+
+def test_parse_tolerates_prose_and_repeated_blocks() -> None:
+    text = (
+        "src/app/policies.yaml\nI'll add the new policy here.\n<<<<<<< SEARCH\na: 1\n=======\na: 2\n>>>>>>> REPLACE\n"
+        "<<<<<<< SEARCH\nb: 1\n=======\nb: 2\n>>>>>>> REPLACE\n\n"
+        "Now the tests, following the existing style.\n`tests/test_x.py`\n```python\n<<<<<<< SEARCH\n=======\n"
+        "def test_x() -> None: ...\n>>>>>>> REPLACE\n```\n"
+    )
+    parsed = edits.parse(text)
+    assert [e.path for e in parsed] == ["src/app/policies.yaml", "src/app/policies.yaml", "tests/test_x.py"]
+    assert parsed[1].search == "b: 1\n"
+
+
+def test_parse_ignores_blocks_without_any_path() -> None:
+    assert edits.parse("Here is the fix:\n<<<<<<< SEARCH\nx\n=======\ny\n>>>>>>> REPLACE\n") == []
