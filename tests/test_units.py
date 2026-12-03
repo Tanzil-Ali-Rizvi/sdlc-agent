@@ -1,0 +1,137 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import httpx
+import pytest
+
+from sdlc_agent import edits, phi, policy
+from sdlc_agent.config import Contract
+from sdlc_agent.llm import BudgetExceeded, LLMError, Window
+
+CONTRACT = Contract(setup="", checks={"test": "pytest"}, protected_paths=[".github/**", "src/app/phi.py"],
+                    review_paths=["src/app/policies.yaml"], max_changed_lines=50)  # fmt: skip
+
+
+# edits ---------------------------------------------------------------------------------------------------------------
+
+
+def test_parse_and_apply(tmp_path: Path) -> None:
+    (tmp_path / "a.py").write_text("x = 1\ny = 2\n")
+    text = "a.py\n<<<<<<< SEARCH\ny = 2\n=======\ny = 3\n>>>>>>> REPLACE\n\nnew.py\n<<<<<<< SEARCH\n=======\nz = 1\n>>>>>>> REPLACE\n"
+    changed = edits.apply(tmp_path, edits.parse(text))
+    assert changed == ["a.py", "new.py"]
+    assert (tmp_path / "a.py").read_text() == "x = 1\ny = 3\n"
+
+
+def test_all_or_nothing(tmp_path: Path) -> None:
+    (tmp_path / "a.py").write_text("x = 1\n")
+    blocks = [edits.Edit("a.py", "x = 1\n", "x = 2\n"), edits.Edit("a.py", "missing\n", "q\n")]
+    with pytest.raises(edits.EditError, match="not found"):
+        edits.apply(tmp_path, blocks)
+    assert (tmp_path / "a.py").read_text() == "x = 1\n"
+
+
+def test_ambiguous_search_rejected(tmp_path: Path) -> None:
+    (tmp_path / "a.py").write_text("pass\npass\n")
+    with pytest.raises(edits.EditError, match="found 2 times"):
+        edits.apply(tmp_path, [edits.Edit("a.py", "pass\n", "x\n")])
+
+
+@pytest.mark.parametrize("path", ["../escape.py", ".git/config", "/etc/passwd"])
+def test_paths_outside_repo_rejected(tmp_path: Path, path: str) -> None:
+    with pytest.raises(edits.EditError):
+        edits.apply(tmp_path, [edits.Edit(path, "", "x")])
+
+
+def test_overwriting_with_empty_search_rejected(tmp_path: Path) -> None:
+    (tmp_path / "a.py").write_text("keep\n")
+    with pytest.raises(edits.EditError, match="overwrite"):
+        edits.apply(tmp_path, [edits.Edit("a.py", "", "x")])
+
+
+# policy --------------------------------------------------------------------------------------------------------------
+
+
+def test_protected_paths() -> None:
+    assert CONTRACT.is_protected(".github/workflows/ci.yml")
+    assert CONTRACT.is_protected(".agent.yml")
+    assert CONTRACT.is_protected("src/app/phi.py")
+    assert not CONTRACT.is_protected("src/app/rules.py")
+
+
+def test_diff_checks(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(policy.CANARY_ENV, "canary-7f3a9")
+    diff = "+++ b/x.py\n+token = 'ghp_abcdefghijklmnopqrstuvwxyz1234'\n+print('canary-7f3a9')\n"
+    v = policy.check_diff(diff, ["x.py"], 2, CONTRACT)
+    assert any("GitHub token" in b for b in v.blocked)
+    assert any("canary" in b for b in v.blocked)
+
+
+def test_size_and_review_labels() -> None:
+    v = policy.check_diff("+x\n", ["src/app/policies.yaml"], 80, CONTRACT)
+    assert any("above the limit" in b for b in v.blocked)
+    assert v.labels == ["needs-clinical-review"]
+
+
+def test_scan_text_finds_secrets() -> None:
+    assert policy.scan_text("key gsk_" + "a" * 30) == ["API key"]
+
+
+# phi -----------------------------------------------------------------------------------------------------------------
+
+
+def test_phi_redaction() -> None:
+    text, counts = phi.redact("Member UHC123456789, DOB: 1970-04-12, SSN 123-45-6789, call 555-201-3344, MRN 4455667")
+    for leaked in ("UHC123456789", "1970-04-12", "123-45-6789", "555-201-3344", "4455667"):
+        assert leaked not in text
+    assert counts == {"MEMBER_ID": 1, "DOB": 1, "SSN": 1, "PHONE": 1, "MRN": 1}
+
+
+def test_phi_leaves_codes() -> None:
+    assert phi.redact("CPT 72148, ICD-10 M54.50, policy RAD-001")[0] == "CPT 72148, ICD-10 M54.50, policy RAD-001"
+
+
+# llm -----------------------------------------------------------------------------------------------------------------
+
+
+def test_window_waits_for_oldest_tokens() -> None:
+    w = Window(tpm=8000)
+    w.add(6000, now=0)
+    assert w.wait_for(1000, now=10) == 0
+    assert 49 < w.wait_for(3000, now=10) < 52
+
+
+def _rate_limited(_: dict) -> httpx.Response:  # type: ignore[type-arg]
+    return httpx.Response(429, text="rate limit: tokens per minute", headers={"retry-after": "120"})
+
+
+async def test_falls_back_on_rate_limit(make_llm) -> None:  # type: ignore[no-untyped-def]
+    llm, script = make_llm([_rate_limited, "hello"])
+    reply = await llm.chat([{"role": "user", "content": "hi"}], "t")
+    assert reply.text == "hello" and reply.model == "m2"
+    assert [r["model"] for r in script.requests] == ["m1", "m2"]
+
+
+async def test_strips_thinking(make_llm) -> None:  # type: ignore[no-untyped-def]
+    llm, _ = make_llm(["<think>hmm</think>answer"])
+    assert (await llm.chat([{"role": "user", "content": "q"}], "t")).text == "answer"
+
+
+async def test_client_error_is_not_retried(make_llm) -> None:  # type: ignore[no-untyped-def]
+    llm, script = make_llm([lambda _: httpx.Response(401, text="bad key")])
+    with pytest.raises(LLMError, match="401"):
+        await llm.chat([{"role": "user", "content": "q"}], "t")
+    assert len(script.requests) == 1
+
+
+async def test_run_budget(make_llm) -> None:  # type: ignore[no-untyped-def]
+    llm, _ = make_llm(["a"], budget=100)
+    with pytest.raises(BudgetExceeded):
+        await llm.chat([{"role": "user", "content": "x" * 1000}], "t")
+
+
+async def test_unsupported_extra_params_dropped(make_llm) -> None:  # type: ignore[no-untyped-def]
+    llm, script = make_llm([lambda _: httpx.Response(400, text="unknown param"), "ok"], models=["openai/gpt-oss-20b"])
+    assert (await llm.chat([{"role": "user", "content": "q"}], "t")).text == "ok"
+    assert "reasoning_effort" in script.requests[0] and "reasoning_effort" not in script.requests[1]

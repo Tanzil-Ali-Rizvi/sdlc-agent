@@ -1,0 +1,47 @@
+# Medical policies that require prior authorization. Illustrative only: modelled on the kind of criteria health
+# plans publish, not any real plan's policy. Codes not listed here need no prior authorization.
+#
+# A request that meets every criterion is approved automatically. One that does not is pended for clinical review:
+# only a clinician may deny on medical grounds.
+#
+# Diagnosis codes are ICD-10-CM without the dot; a trailing * matches any code with that prefix.
+
+policies:
+  - id: RAD-001
+    name: MRI of the lumbar spine
+    codes: {CPT: ["72148", "72149", "72158"]}
+    criteria:
+      diagnoses_any: ["M545*", "M5416", "M5417", "M5126", "M5127"]
+      conservative_therapy_weeks_min: 6
+    bypass_diagnoses: ["G834", "C7951", "M4626"]   # red flags: cauda equina, spinal metastasis, discitis
+    max_quantity: 1
+
+  - id: ORT-002
+    name: Knee arthroscopy with meniscectomy
+    codes: {CPT: ["29880", "29881"]}
+    criteria:
+      diagnoses_any: ["M232*", "S832*"]
+      imaging_documented: true
+    max_quantity: 1
+
+  - id: PHM-003
+    name: Denosumab for osteoporosis
+    codes: {HCPCS: ["J0897"]}
+    criteria:
+      diagnoses_any: ["M810", "M800*"]
+      min_age: 50
+    max_quantity: 120   # units of 1 mg: two 60 mg doses a year
+
+  - id: DME-004
+    name: CPAP device
+    codes: {HCPCS: ["E0601"]}
+    criteria:
+      diagnoses_any: ["G4733"]
+    max_quantity: 1
+
+  - id: REH-005
+    name: Outpatient physical therapy
+    codes: {CPT: ["97110", "97112", "97140"]}
+    criteria:
+      diagnoses_any: ["M54*", "M25*", "S83*", "Z9861"]
+    max_quantity: 12   # visits per request

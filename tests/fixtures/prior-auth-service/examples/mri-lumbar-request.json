@@ -1,0 +1,117 @@
+{
+  "resourceType": "Bundle",
+  "type": "collection",
+  "entry": [
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pat-1",
+        "name": [
+          {
+            "family": "Rivera",
+            "given": [
+              "Ana"
+            ]
+          }
+        ],
+        "birthDate": "1970-04-12",
+        "gender": "female",
+        "telecom": [
+          {
+            "system": "phone",
+            "value": "555-201-3344"
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Coverage",
+        "id": "cov-1",
+        "status": "active",
+        "subscriberId": "UHC123456789",
+        "period": {
+          "start": "2025-01-01"
+        },
+        "payor": [
+          {
+            "display": "Example Health Plan"
+          }
+        ],
+        "class": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "code": "plan"
+                }
+              ]
+            },
+            "value": "PPO-GOLD"
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Claim",
+        "id": "example-mri-001",
+        "status": "active",
+        "use": "preauthorization",
+        "priority": {
+          "coding": [
+            {
+              "code": "normal"
+            }
+          ]
+        },
+        "diagnosis": [
+          {
+            "sequence": 1,
+            "diagnosisCodeableConcept": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/sid/icd-10-cm",
+                  "code": "M54.50"
+                }
+              ]
+            }
+          }
+        ],
+        "supportingInfo": [
+          {
+            "sequence": 1,
+            "category": {
+              "coding": [
+                {
+                  "code": "conservative-therapy-weeks"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 8,
+              "unit": "wk"
+            }
+          }
+        ],
+        "item": [
+          {
+            "sequence": 1,
+            "productOrService": {
+              "coding": [
+                {
+                  "system": "http://www.ama-assn.org/go/cpt",
+                  "code": "72148"
+                }
+              ]
+            },
+            "quantity": {
+              "value": 1
+            },
+            "servicedDate": "2026-03-02"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]" -e tests/fixtures/prior-auth-service
+      - run: ruff check . && ruff format --check .
+      - run: mypy
+      - run: pytest
+      - name: Benchmark tasks are valid (hidden tests fail before, pass on the reference)
+        run: python -m sdlc_agent.bench validate --host-packages
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t sdlc-agent .
+      - name: Container starts and is healthy
+        run: |
+          docker run -d -p 7860:7860 --name agent sdlc-agent
+          for i in $(seq 1 30); do curl -fs localhost:7860/health && exit 0; sleep 1; done
+          docker logs agent; exit 1

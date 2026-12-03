@@ -1,0 +1,18 @@
+# Contract between this repository and the SDLC agent (github.com/Tanzil-Ali-Rizvi/sdlc-agent).
+# The agent only acts on issues labelled `agent:ready`, opens pull requests and never merges.
+setup: pip install -e ".[dev]"
+checks:
+  test: pytest -q
+  lint: ruff check . && ruff format --check .
+  types: mypy
+  fix: ruff check --fix --quiet . ; ruff format --quiet .
+# Changes to these paths are never made by the agent: the issue is handed back to a human.
+protected_paths:
+  - .github/**
+  - .agent.yml
+  - src/priorauth/phi.py
+# Medical policy criteria change only with clinical sign-off: the agent may edit them, but the pull request is
+# labelled `needs-clinical-review`.
+review_paths:
+  - src/priorauth/policies.yaml
+max_changed_lines: 300
