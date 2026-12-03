@@ -93,8 +93,9 @@ def validate(source: Path, work: Path, host_packages: bool = True) -> list[str]:
         repo = prepare(task, source, d / "repo")
         sb = Sandbox(Workspace(repo), Contract.load(repo), d / "scratch")
         sb.setup()
-        if not sb.checks().results["test"].ok:
-            problems.append(f"{tid}: the visible suite fails on the starting point")
+        start = sb.checks()
+        if not start.ok:  # tests, lint and types must all pass before the agent starts, as in a healthy repo
+            problems.append(f"{tid}: {start.failed()} fail on the starting point")
         if not task.get("hidden"):
             continue
         rel = add_hidden(task, repo)

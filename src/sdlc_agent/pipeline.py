@@ -37,7 +37,7 @@ from .llm import LLM, BudgetExceeded, QuotaExhausted
 from .workspace import Workspace
 
 log = logging.getLogger("sdlc_agent.pipeline")
-FILES_BUDGET = 3800  # tokens of file text in an edit prompt
+FILES_BUDGET = 4300  # tokens of file text in an edit prompt
 
 
 @dataclass
@@ -93,6 +93,7 @@ class Pipeline:
         self.ws, self.llm, self.scratch = ws, llm, scratch
         self.max_repairs, self.timeout = max_repairs, timeout
         self.result = RunResult(status="running")
+        self.edited: set[str] = set()
 
     def step(self, name: str, **info: Any) -> None:
         self.result.steps.append({"step": name, "t": round(time.monotonic() - self.t0, 1), **info})
@@ -171,7 +172,7 @@ class Pipeline:
 
         # edit, verify, repair
         feedback_for_model = ""
-        files = to_read or to_change
+        files = list(dict.fromkeys(existing(self.ws, to_change) + to_read))  # files to change first
         while True:
             with tm.tracer.start_as_current_span("agent.edit") as span:
                 span.set_attribute("agent.attempt", r.repairs)
@@ -192,7 +193,7 @@ class Pipeline:
                 )
             r.repairs += 1
             feedback_for_model = problem
-            files = list(dict.fromkeys(self.ws.changed_files() + files))
+            files = list(dict.fromkeys(sorted(self.edited) + files))
             self.step("repair", attempt=r.repairs, problem=problem[:200])
 
         # policy on the real diff
@@ -238,7 +239,7 @@ class Pipeline:
                 f"fix it:\n{feedback}"
             )
         reply = await self.llm.chat([{"role": "system", "content": prompts.EDIT}, {"role": "user", "content": user}],
-                                    "edit" if not feedback else "repair", max_tokens=2500)  # fmt: skip
+                                    "edit" if not feedback else "repair", max_tokens=2000)  # fmt: skip
         return reply.text
 
     def _apply(self, reply: str) -> str | None:
@@ -250,6 +251,7 @@ class Pipeline:
         except edits.EditError as e:
             self.step("edit", applied=0, error=str(e)[:200])
             return f"some edits could not be applied (none were):\n{e}"
+        self.edited.update(changed)
         self.step("edit", applied=len(blocks), files=",".join(changed))
         return None
 
@@ -265,7 +267,7 @@ class Pipeline:
         if failed:
             name = failed[0]
             return f"the {name} check fails:\n{failure_summary(report.results[name].output)}"
-        changed = self.ws.changed_files()
+        changed = sorted(self.edited)  # only what the agent wrote, not files the formatter touched
         if not any(is_test(f) for f in changed) and r.kind in ("bug", "feature"):
             return "no test was added or changed: add a test that covers the change"
         if r.kind == "bug":

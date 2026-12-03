@@ -22,7 +22,7 @@ tasks:
         old: "(self.end is None or day <= self.end)"
         new: "(self.end is None or day < self.end)"
       - path: tests/test_rules.py
-        old: |
+        old: |+
           def test_service_on_last_day_of_coverage_is_covered() -> None:
               assert run(coverage_end="2026-03-02", served="2026-03-02").outcome is Outcome.APPROVED
 
@@ -150,7 +150,7 @@ tasks:
         old: "return req.received_at + TURNAROUND[req.priority]"
         new: "return req.received_at + TURNAROUND[Priority.ROUTINE]"
       - path: tests/test_rules.py
-        old: |
+        old: |+
           def test_urgent_review_deadline_is_72_hours() -> None:
               d = run(therapy_weeks=1, priority="stat")
               assert d.review_due_by == RECEIVED + timedelta(hours=72)
@@ -191,7 +191,7 @@ tasks:
                   raise HTTPException(status_code=409, detail=f"request {req.request_id} was already submitted")
         new: ""
       - path: tests/test_api.py
-        old: |
+        old: |+
           def test_duplicate_submission_is_409(client: TestClient) -> None:
               assert client.post("/v1/prior-auth", json=make_bundle()).status_code == 201
               assert client.post("/v1/prior-auth", json=make_bundle()).status_code == 409
