@@ -33,7 +33,7 @@ from . import telemetry as tm
 from .checks import Sandbox, failure_summary, is_test
 from .config import Contract, ContractError
 from .context import existing, norm_paths, pack_files, repo_map, tokens
-from .llm import LLM, BudgetExceeded, QuotaExhausted
+from .llm import LLM, BudgetExceeded, ModelsUnavailable, QuotaExhausted
 from .workspace import Workspace
 
 log = logging.getLogger("sdlc_agent.pipeline")
@@ -111,8 +111,8 @@ class Pipeline:
                 r.status = "ready"
             except Stop as s:
                 r.status, r.reason = s.status, s.reason
-            except QuotaExhausted as e:
-                r.status, r.reason = "deferred", str(e)
+            except (QuotaExhausted, ModelsUnavailable) as e:  # transient: the issue goes back to the queue
+                r.status, r.reason = "deferred", str(e)[:300]
             except BudgetExceeded as e:
                 r.status, r.reason = "needs_human", f"stopped: {e}"
             except Exception as e:  # noqa: BLE001 - a run must always end with a status

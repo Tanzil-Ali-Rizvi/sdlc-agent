@@ -159,3 +159,18 @@ def test_parse_tolerates_prose_and_repeated_blocks() -> None:
 
 def test_parse_ignores_blocks_without_any_path() -> None:
     assert edits.parse("Here is the fix:\n<<<<<<< SEARCH\nx\n=======\ny\n>>>>>>> REPLACE\n") == []
+
+
+async def test_unrequested_tool_call_is_retried_on_next_model(make_llm) -> None:  # type: ignore[no-untyped-def]
+    bad = lambda _: httpx.Response(400, text='{"error":{"code":"tool_use_failed"}}')  # noqa: E731
+    llm, _ = make_llm([bad, "text answer"])
+    assert (await llm.chat([{"role": "user", "content": "q"}], "t")).model == "m2"
+
+
+async def test_all_models_rate_limited_is_transient(make_llm) -> None:  # type: ignore[no-untyped-def]
+    from sdlc_agent.llm import ModelsUnavailable
+
+    limited = lambda _: httpx.Response(429, text="tokens per minute", headers={"retry-after": "120"})  # noqa: E731
+    llm, _ = make_llm([limited] * 4)
+    with pytest.raises(ModelsUnavailable):
+        await llm.chat([{"role": "user", "content": "q"}], "t")

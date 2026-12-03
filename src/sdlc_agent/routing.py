@@ -33,6 +33,8 @@ def route(event: str, p: dict[str, Any], settings: Settings) -> tuple[str, int, 
     if repo not in settings.repos():
         return None
     if event == "issues" and p.get("action") == "labeled" and p.get("label", {}).get("name") == settings.trigger_label:
+        if (p.get("sender") or {}).get("type") == "Bot":  # the agent re-queuing a deferred run: the reconciler retries
+            return None
         return ("issue", p["issue"]["number"], {})
     if event == "issue_comment" and p.get("action") == "created":
         c = p["comment"]

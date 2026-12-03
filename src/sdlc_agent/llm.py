@@ -46,6 +46,10 @@ class QuotaExhausted(LLMError):
     pass
 
 
+class ModelsUnavailable(LLMError):
+    """Every model failed for transient reasons (rate limits, bad generations, outages): try the run again later."""
+
+
 class BudgetExceeded(LLMError):
     pass
 
@@ -155,7 +159,7 @@ class LLM:
                             errors.append(f"{model} retry: {e2}")
         if all(self.exhausted_until.get(m, 0) > time.time() for m in self.models):
             raise QuotaExhausted("every model is out of daily quota")
-        raise LLMError("all models failed: " + "; ".join(errors[-6:]))
+        raise ModelsUnavailable("all models failed: " + "; ".join(errors[-6:]))
 
     async def _call(self, model: str, messages: list[dict[str, str]], purpose: str, max_tokens: int,
                     json_mode: bool, prompt_tokens: int) -> Reply:  # fmt: skip
@@ -177,6 +181,9 @@ class LLM:
                 tm.llm_calls.add(1, {"model": model, "status": "network"})
                 raise _Retryable(f"network error {type(e).__name__}") from e
             span.set_attribute("http.response.status_code", r.status_code)
+            if r.status_code == 400 and "tool_use_failed" in r.text:  # the model emitted a tool call nobody offered
+                tm.llm_calls.add(1, {"model": model, "status": "bad_output"})
+                raise _Retryable("the model produced a tool call instead of text")
             if r.status_code == 400 and "json_validate_failed" in r.text:  # ran out of tokens mid-JSON: try another
                 tm.llm_calls.add(1, {"model": model, "status": "bad_json"})
                 raise _Retryable("could not produce valid JSON within the token limit")

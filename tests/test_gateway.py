@@ -87,3 +87,8 @@ def test_not_ready_without_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
     r = TestClient(gateway.app).get("/ready")
     assert r.status_code == 503
     assert r.json()["detail"]["checks"]["github_auth"] is False
+
+
+def test_bot_relabel_is_left_to_the_reconciler(fake: FakeApp) -> None:
+    assert post("issues", {**LABELED, "sender": {"type": "Bot"}}).json() == {"dispatched": False}
+    assert fake.dispatched == []
