@@ -67,6 +67,8 @@ class Settings(BaseSettings):
     github_webhook_secret: str = ""
     allowed_repos: str = ""  # comma-separated owner/name; empty = none
     trigger_label: str = "agent:ready"
+    runner_repo: str = "Tanzil-Ali-Rizvi/sdlc-agent"  # where agent runs execute (GitHub Actions)
+    runner_workflow: str = "agent.yml"
     bot_name: str = "sdlc-agent[bot]"
     bot_email: str = "sdlc-agent[bot]@users.noreply.github.com"
 

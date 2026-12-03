@@ -1,0 +1,64 @@
+name: Agent run
+# One agent job on a fresh runner. Started by the gateway (repository_dispatch), the reconciler, or by hand.
+run-name: "${{ github.event.client_payload.kind || inputs.kind }} ${{ github.event.client_payload.repo || inputs.repo }}#${{ github.event.client_payload.number || inputs.number }}"
+on:
+  repository_dispatch:
+    types: [agent-job]
+  workflow_dispatch:
+    inputs:
+      kind:
+        type: choice
+        options: [issue, revise]
+        default: issue
+      repo:
+        description: owner/name (must be on the allow-list)
+        required: true
+      number:
+        description: issue number (or pull request number for revise)
+        required: true
+      feedback:
+        description: for revise
+        default: ""
+permissions:
+  contents: read
+concurrency:
+  group: agent-${{ github.event.client_payload.repo || inputs.repo }}-${{ github.event.client_payload.number || inputs.number }}
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q .
+      - name: Run the job
+        env:
+          AGENT_JOB: ${{ toJSON(github.event.client_payload) }}
+          KIND: ${{ inputs.kind }}
+          REPO: ${{ inputs.repo }}
+          NUMBER: ${{ inputs.number }}
+          FEEDBACK: ${{ inputs.feedback }}
+          AGENT_GITHUB_APP_ID: ${{ vars.AGENT_GITHUB_APP_ID }}
+          AGENT_ALLOWED_REPOS: ${{ vars.AGENT_ALLOWED_REPOS }}
+          AGENT_GITHUB_PRIVATE_KEY: ${{ secrets.AGENT_GITHUB_PRIVATE_KEY }}
+          AGENT_LLM_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          AGENT_ENVIRONMENT: production
+          OTEL_EXPORTER_OTLP_ENDPOINT: ${{ secrets.OTEL_EXPORTER_OTLP_ENDPOINT }}
+          OTEL_EXPORTER_OTLP_HEADERS: ${{ secrets.OTEL_EXPORTER_OTLP_HEADERS }}
+        run: |
+          if [ -n "$REPO" ]; then
+            sdlc-agent job --kind "$KIND" --repo "$REPO" --number "$NUMBER" --feedback "$FEEDBACK"
+          else
+            sdlc-agent job
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: result
+          path: result.json
+          if-no-files-found: ignore

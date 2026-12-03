@@ -71,6 +71,7 @@ def pr_body(issue: int, r: RunResult, run_url: str) -> str:
 class Worker:
     def __init__(self, settings: Settings, app: GitHubApp, public_url: str = ""):
         self.s, self.app, self.public_url = settings, app, public_url.rstrip("/")
+        self.run_url = ""  # link to this run's log (an Actions run when executed on a runner)
 
     def llm(self) -> LLM:
         return LLM(self.s.llm_base_url, self.s.llm_api_key, self.s.models(), tpm=self.s.llm_tpm,
@@ -129,7 +130,7 @@ class Worker:
         out: dict[str, Any] = {"status": r.status, "reason": r.reason, "duration_s": r.duration_s, "usage": r.usage,
                                "trace_id": r.trace_id, "checks": r.checks, "fail_to_pass": r.fail_to_pass,
                                "repairs": r.repairs, "steps": r.steps}  # fmt: skip
-        run_url = f"{self.public_url}/runs/{job.id}" if self.public_url else ""
+        run_url = self.run_url or (f"{self.public_url}/runs/{job.id}" if self.public_url else "")
         target = pr_number or issue.number
         if r.status == "ready":
             bot = self.app.bot()

@@ -94,3 +94,13 @@ def setup(environment: str = "dev", version: str = "dev") -> bool:
 def trace_id() -> str:
     ctx = trace.get_current_span().get_span_context()
     return format(ctx.trace_id, "032x") if ctx.is_valid else ""
+
+
+def shutdown() -> None:
+    """Flush and stop exporters: a short-lived process (a CI runner, a serverless call) must not drop its data."""
+    from opentelemetry._logs import get_logger_provider
+
+    for provider in (trace.get_tracer_provider(), metrics.get_meter_provider(), get_logger_provider()):
+        stop = getattr(provider, "shutdown", None)
+        if stop:
+            stop()

@@ -145,6 +145,15 @@ class Repo:
         comments = self._req("GET", f"/pulls/{pr}/reviews/{review_id}/comments")
         return [f"{c['path']}:{c.get('line') or c.get('original_line')}: {c['body']}" for c in comments]
 
+    # actions: runs execute as workflow runs in the runner repository
+    def dispatch(self, event_type: str, payload: dict[str, Any]) -> None:
+        self._req("POST", "/dispatches", json={"event_type": event_type, "client_payload": payload})
+
+    def workflow_runs(self, workflow: str, limit: int = 30) -> list[dict[str, Any]]:
+        data = self._req("GET", f"/actions/workflows/{workflow}/runs", params={"per_page": limit})
+        runs: list[dict[str, Any]] = data.get("workflow_runs", [])
+        return runs
+
     # git
     def clone(self, dest: Path, branch: str | None = None) -> None:
         url = f"https://x-access-token:{self.app.token(self.name)}@github.com/{self.name}.git"

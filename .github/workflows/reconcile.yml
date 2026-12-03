@@ -1,0 +1,26 @@
+name: Reconcile
+# Labels are the source of truth: start runs for issues labelled agent:ready (a missed or failed webhook) and restart
+# runs whose runner died (agent:working for longer than a run can take).
+on:
+  schedule:
+    - cron: "17,47 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q .
+      - run: sdlc-agent reconcile
+        env:
+          AGENT_GITHUB_APP_ID: ${{ vars.AGENT_GITHUB_APP_ID }}
+          AGENT_ALLOWED_REPOS: ${{ vars.AGENT_ALLOWED_REPOS }}
+          AGENT_GITHUB_PRIVATE_KEY: ${{ secrets.AGENT_GITHUB_PRIVATE_KEY }}

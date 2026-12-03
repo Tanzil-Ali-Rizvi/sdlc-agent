@@ -1,0 +1,20 @@
+name: Uptime
+# Synthetic probe of the production gateway. A failure opens an incident issue (label: incident); recovery closes it
+# with the outage duration. The incident issues are the service's incident log.
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python scripts/uptime.py
+        env:
+          GATEWAY_URL: ${{ vars.GATEWAY_URL }}
+          GITHUB_TOKEN: ${{ github.token }}

@@ -1,0 +1,74 @@
+name: Deploy gateway
+# Continuous delivery for the webhook gateway, after CI passes on main:
+#   staged production deployment (no traffic) -> smoke test -> promote -> verify -> roll back if it fails
+# then the `stable` tag moves to this commit; agent runs execute the code at `stable`.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: deploy
+env:
+  VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+  VERCEL_PROJECT: sdlc-agent-gateway
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Require deployment credentials
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then echo "::error::VERCEL_TOKEN secret is not set"; exit 1; fi
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install -g vercel@latest
+      - name: Link the Vercel project (created on the first deploy)
+        run: vercel link --yes --project "$VERCEL_PROJECT" --token "$VERCEL_TOKEN"
+      - name: Let smoke tests reach staged deployments
+        run: |
+          org=$(jq -r .orgId .vercel/project.json); pid=$(jq -r .projectId .vercel/project.json)
+          q=""; case "$org" in team_*) q="?teamId=$org";; esac
+          curl -fsS -X PATCH "https://api.vercel.com/v9/projects/$pid$q" -H "Authorization: Bearer $VERCEL_TOKEN" \
+            -H "Content-Type: application/json" -d '{"ssoProtection": null}' > /dev/null
+      - name: Staged production deployment (receives no traffic yet)
+        id: stage
+        env:
+          APP_ID: ${{ vars.AGENT_GITHUB_APP_ID }}
+          ALLOWED: ${{ vars.AGENT_ALLOWED_REPOS }}
+          KEY: ${{ secrets.AGENT_GITHUB_PRIVATE_KEY }}
+          HOOK: ${{ secrets.AGENT_GITHUB_WEBHOOK_SECRET }}
+          OTLP_ENDPOINT: ${{ secrets.OTEL_EXPORTER_OTLP_ENDPOINT }}
+          OTLP_HEADERS: ${{ secrets.OTEL_EXPORTER_OTLP_HEADERS }}
+        run: |
+          url=$(vercel deploy --prod --skip-domain --yes --token "$VERCEL_TOKEN" \
+            -e AGENT_GITHUB_APP_ID="$APP_ID" -e AGENT_ALLOWED_REPOS="$ALLOWED" \
+            -e AGENT_GITHUB_PRIVATE_KEY="$KEY" -e AGENT_GITHUB_WEBHOOK_SECRET="$HOOK" \
+            -e OTEL_EXPORTER_OTLP_ENDPOINT="$OTLP_ENDPOINT" -e OTEL_EXPORTER_OTLP_HEADERS="$OTLP_HEADERS" \
+            -e AGENT_ENVIRONMENT=production)
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Staged: $url" >> "$GITHUB_STEP_SUMMARY"
+      - name: Smoke test the staged deployment
+        run: scripts/smoke.sh "${{ steps.stage.outputs.url }}"
+      - name: Promote to production
+        run: vercel promote "${{ steps.stage.outputs.url }}" --yes --token "$VERCEL_TOKEN"
+      - name: Verify production, roll back if it fails
+        run: |
+          prod="https://$VERCEL_PROJECT.vercel.app"
+          if ! scripts/smoke.sh "$prod"; then
+            echo "::error::production failed verification; rolling back"
+            vercel rollback --yes --token "$VERCEL_TOKEN"
+            exit 1
+          fi
+          echo "Production: $prod" >> "$GITHUB_STEP_SUMMARY"
+      - name: Mark this commit stable (agent runs use it)
+        run: |
+          git tag -f stable "${{ github.event.workflow_run.head_sha || github.sha }}"
+          git push -f origin stable

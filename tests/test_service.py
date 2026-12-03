@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from sdlc_agent import service
+from sdlc_agent import routing, service
 from sdlc_agent.config import Settings
 
 SECRET = "whsec-test"
@@ -66,15 +66,15 @@ REPO = {"full_name": "acme/prior-auth-service"}
 def test_revise_command_from_collaborator_only() -> None:
     p = {"action": "created", "repository": REPO, "issue": {"number": 12, "pull_request": {}},
          "comment": {"body": "/agent revise use a constant", "author_association": "COLLABORATOR", "user": {}}}  # fmt: skip
-    assert service.route("issue_comment", p, S) == ("revise", 12, {"feedback": "use a constant"})
+    assert routing.route("issue_comment", p, S) == ("revise", 12, {"feedback": "use a constant"})
     p["comment"]["author_association"] = "NONE"
-    assert service.route("issue_comment", p, S) is None
+    assert routing.route("issue_comment", p, S) is None
 
 
 def test_changes_requested_on_agent_branch() -> None:
     p = {"action": "submitted", "repository": REPO,
          "review": {"state": "changes_requested", "body": "rename it", "id": 5, "author_association": "OWNER"},
          "pull_request": {"number": 12, "head": {"ref": "agent/issue-7-x"}}}  # fmt: skip
-    assert service.route("pull_request_review", p, S) == ("revise", 12, {"feedback": "rename it", "review_id": 5})
+    assert routing.route("pull_request_review", p, S) == ("revise", 12, {"feedback": "rename it", "review_id": 5})
     p["pull_request"]["head"]["ref"] = "feature/human"
-    assert service.route("pull_request_review", p, S) is None
+    assert routing.route("pull_request_review", p, S) is None
