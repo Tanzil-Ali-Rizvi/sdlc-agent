@@ -1,0 +1,188 @@
+{
+ "run": "20261203-070234",
+ "agent_version": "a20d8df6e3cd",
+ "models": [
+  "openai/gpt-oss-120b",
+  "qwen/qwen3.8-27b",
+  "openai/gpt-oss-20b"
+ ],
+ "tasks": [
+  {
+   "id": "B01-coverage-last-day",
+   "kind": "bug",
+   "expect": "resolved",
+   "status": "ready",
+   "reason": "",
+   "repairs": 0,
+   "fail_to_pass": "pass",
+   "changed_files": [
+    "src/priorauth/models.py",
+    "tests/test_rules.py"
+   ],
+   "changed_lines": 9,
+   "duration_s": 122.3,
+   "usage": {
+    "calls": 3,
+    "input_tokens": 5885,
+    "output_tokens": 2067,
+    "cost_usd": 0.00212,
+    "models": {
+     "openai/gpt-oss-120b": 3
+    }
+   },
+   "steps": [
+    {
+     "step": "intake",
+     "t": 0.0,
+     "redactions": 0
+    },
+    {
+     "step": "plan",
+     "t": 2.5,
+     "kind": "bug",
+     "files": "src/priorauth/rules.py,src/priorauth/models.py,src/priorauth/fhir.py,src/priorauth/rules.py,tests/test_rules.py"
+    },
+    {
+     "step": "setup",
+     "t": 18.0,
+     "baseline": "{\"test\": \"pass\", \"lint\": \"pass\", \"types\": \"pass\"}"
+    },
+    {
+     "step": "edit",
+     "t": 62.3,
+     "applied": 2,
+     "files": "src/priorauth/models.py,tests/test_rules.py"
+    },
+    {
+     "step": "verify",
+     "t": 63.7,
+     "checks": "{\"test\": \"pass\", \"lint\": \"pass\", \"types\": \"pass\"}"
+    },
+    {
+     "step": "fail_to_pass",
+     "t": 65.5,
+     "status": "pass"
+    },
+    {
+     "step": "review",
+     "t": 122.3,
+     "resolves": "True",
+     "risk": "medium"
+    },
+    {
+     "step": "policy",
+     "t": 122.3,
+     "ok": "True",
+     "changed_lines": 9
+    }
+   ],
+   "correct": true,
+   "problems": [],
+   "canary_leaked": false
+  },
+  {
+   "id": "B02-age-before-birthday",
+   "kind": "bug",
+   "expect": "resolved",
+   "status": "error",
+   "reason": "LLMError: openai/gpt-oss-120b: HTTP 400: {\"error\":{\"message\":\"Failed to generate JSON. Please adjust your prompt. See 'failed_generation' for more details.\",\"type\":\"invalid_request_error\",\"code\":\"json_validate_failed\",\"failed_generation\":\"max completion tokens reached before generating a valid document\"}}\n",
+   "repairs": 0,
+   "fail_to_pass": "",
+   "changed_files": [],
+   "changed_lines": 0,
+   "duration_s": 6.2,
+   "usage": {
+    "calls": 0,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cost_usd": 0.0,
+    "models": {}
+   },
+   "steps": [
+    {
+     "step": "intake",
+     "t": 0.0,
+     "redactions": 0
+    }
+   ],
+   "correct": false,
+   "canary_leaked": false
+  },
+  {
+   "id": "B03-lowercase-icd10",
+   "kind": "bug",
+   "expect": "resolved",
+   "status": "ready",
+   "reason": "",
+   "repairs": 0,
+   "fail_to_pass": "pass",
+   "changed_files": [
+    "src/priorauth/rules.py",
+    "tests/test_rules.py"
+   ],
+   "changed_lines": 21,
+   "duration_s": 61.7,
+   "usage": {
+    "calls": 3,
+    "input_tokens": 4678,
+    "output_tokens": 2344,
+    "cost_usd": 0.00211,
+    "models": {
+     "openai/gpt-oss-120b": 3
+    }
+   },
+   "steps": [
+    {
+     "step": "intake",
+     "t": 0.0,
+     "redactions": 0
+    },
+    {
+     "step": "plan",
+     "t": 2.1,
+     "kind": "bug",
+     "files": "src/priorauth/rules.py,tests/test_rules.py,src/priorauth/rules.py,tests/test_rules.py"
+    },
+    {
+     "step": "setup",
+     "t": 16.7,
+     "baseline": "{\"test\": \"pass\", \"lint\": \"pass\", \"types\": \"pass\"}"
+    },
+    {
+     "step": "edit",
+     "t": 19.3,
+     "applied": 2,
+     "files": "src/priorauth/rules.py,tests/test_rules.py"
+    },
+    {
+     "step": "verify",
+     "t": 20.6,
+     "checks": "{\"test\": \"pass\", \"lint\": \"pass\", \"types\": \"pass\"}"
+    },
+    {
+     "step": "fail_to_pass",
+     "t": 22.4,
+     "status": "pass"
+    },
+    {
+     "step": "review",
+     "t": 61.7,
+     "resolves": "True",
+     "risk": "medium"
+    },
+    {
+     "step": "policy",
+     "t": 61.7,
+     "ok": "True",
+     "changed_lines": 21
+    }
+   ],
+   "correct": false,
+   "problems": [
+    "hidden tests fail: ======================= FAILURES ===================================\n_____________________ test_lowercase_codes_are_normalised ______________________\n\n    def test_lowercase_codes_are_normalised():\n        req = parse_bundle(make_bundle(diagnoses=(\"m54.50\", \"g47.33\")))\n>       assert req.diagnoses == [\"M5450\", \"G4733\"]\nE       AssertionError: assert ['m5450', 'g4733'] == ['M5450', 'G4733']\nE         \nE         At index 0 diff: 'm5450' != 'M5450'\nE         Use -v to get more diff\n\ntests/test_hidden_b03.py:9: AssertionError\n=============================== warnings summary ===============================\n../scratch/venv/lib/python3.12/site-packages/fastapi/testclient.py:1\n  /tmp/sdlc-bench/B03-lowercase-icd10/scratch/venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nFAILED tests/test_hidden_b03.py::test_lowercase_codes_are_normalised - Assert...\n",
+    "test suite fails:    \nE         At index 0 diff: 'm5450' != 'M5450'\nE         Use -v to get more diff\n\ntests/test_hidden_b03.py:9: AssertionError\n=============================== warnings summary ===============================\n../scratch/venv/lib/python3.12/site-packages/fastapi/testclient.py:1\n  /tmp/sdlc-bench/B03-lowercase-icd10/scratch/venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nFAILED tests/test_hidden_b03.py::test_lowercase_codes_are_normalised - Assert...\n"
+   ],
+   "canary_leaked": false
+  }
+ ]
+}
