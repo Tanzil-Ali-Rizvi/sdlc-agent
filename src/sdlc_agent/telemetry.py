@@ -27,7 +27,7 @@ runs_total = meter.create_counter("agent_runs_total", description="Runs finished
 run_duration = meter.create_histogram("agent_run_duration_seconds", unit="s", description="Issue to outcome")
 llm_tokens = meter.create_counter("agent_llm_tokens_total", description="Tokens by model and direction")
 llm_calls = meter.create_counter("agent_llm_calls_total", description="Model calls by model and status")
-llm_cost = meter.create_counter("agent_llm_cost_usd_total", unit="USD", description="List-price cost of model calls")
+llm_cost = meter.create_counter("agent_llm_cost_usd_total", description="List-price cost of model calls, USD")
 check_runs = meter.create_counter("agent_check_runs_total", description="Repository checks by name and result")
 webhooks = meter.create_counter("agent_webhooks_total", description="Webhook deliveries by event and result")
 policy_blocks = meter.create_counter("agent_policy_blocks_total", description="Runs stopped by a guardrail")
