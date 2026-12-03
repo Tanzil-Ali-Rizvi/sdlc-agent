@@ -1,7 +1,7 @@
 name: Deploy gateway
 # Continuous delivery for the webhook gateway, after CI passes on main:
 #   staged production deployment (no traffic) -> smoke test -> promote -> verify -> roll back if it fails
-# then the `stable` tag moves to this commit; agent runs execute the code at `stable`.
+# then the `stable` branch moves to this commit; agent runs execute the code at `stable`.
 on:
   workflow_run:
     workflows: [CI]
@@ -70,5 +70,4 @@ jobs:
           echo "Production: $prod" >> "$GITHUB_STEP_SUMMARY"
       - name: Mark this commit stable (agent runs use it)
         run: |
-          git tag -f stable "${{ github.event.workflow_run.head_sha || github.sha }}"
-          git push -f origin stable
+          git push -f origin "${{ github.event.workflow_run.head_sha || github.sha }}:refs/heads/stable"
