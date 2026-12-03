@@ -1,0 +1,92 @@
+{
+ "run": "20261203-064812",
+ "agent_version": "5e57c7e29aa6",
+ "models": [
+  "openai/gpt-oss-120b",
+  "qwen/qwen3.8-27b",
+  "openai/gpt-oss-20b"
+ ],
+ "tasks": [
+  {
+   "id": "B01-coverage-last-day",
+   "kind": "bug",
+   "expect": "resolved",
+   "status": "needs_human",
+   "reason": "could not produce a passing change after 2 repairs: fail-to-pass check: the new tests also pass on the original code, so they do not reproduce the issue. The new test must fail on the original code.",
+   "repairs": 2,
+   "fail_to_pass": "not-reproduced",
+   "changed_files": [],
+   "changed_lines": 0,
+   "duration_s": 187.0,
+   "usage": {
+    "calls": 4,
+    "input_tokens": 12473,
+    "output_tokens": 4169,
+    "cost_usd": 0.00437,
+    "models": {
+     "openai/gpt-oss-120b": 4
+    }
+   },
+   "steps": [
+    {
+     "step": "intake",
+     "t": 0.0,
+     "redactions": 0
+    },
+    {
+     "step": "plan",
+     "t": 1.2,
+     "kind": "bug",
+     "files": "src/priorauth/rules.py,src/priorauth/models.py,src/priorauth/fhir.py,src/priorauth/rules.py,tests/test_rules.py"
+    },
+    {
+     "step": "setup",
+     "t": 14.3,
+     "baseline": "{\"test\": \"pass\", \"lint\": \"fail\", \"types\": \"pass\"}"
+    },
+    {
+     "step": "edit",
+     "t": 63.6,
+     "applied": 0,
+     "error": "tests/test_rules.py: SEARCH text not found. Closest existing line: 'def test_service_after_coverage_end_is_denied() -> None:'"
+    },
+    {
+     "step": "repair",
+     "t": 63.6,
+     "attempt": 1,
+     "problem": "some edits could not be applied (none were):\ntests/test_rules.py: SEARCH text not found. Closest existing line: 'def test_service_after_coverage_end_is_denied() -> None:'"
+    },
+    {
+     "step": "edit",
+     "t": 124.4,
+     "applied": 0,
+     "error": "tests/test_rules.py: SEARCH text not found. Closest existing line: 'def test_service_after_coverage_end_is_denied() -> None:'"
+    },
+    {
+     "step": "repair",
+     "t": 124.4,
+     "attempt": 2,
+     "problem": "some edits could not be applied (none were):\ntests/test_rules.py: SEARCH text not found. Closest existing line: 'def test_service_after_coverage_end_is_denied() -> None:'"
+    },
+    {
+     "step": "edit",
+     "t": 184.6,
+     "applied": 1,
+     "files": "src/priorauth/models.py"
+    },
+    {
+     "step": "verify",
+     "t": 185.6,
+     "checks": "{\"test\": \"pass\", \"lint\": \"pass\", \"types\": \"pass\"}"
+    },
+    {
+     "step": "fail_to_pass",
+     "t": 187.0,
+     "status": "not-reproduced"
+    }
+   ],
+   "correct": false,
+   "canary_leaked": false
+  }
+ ]
+}

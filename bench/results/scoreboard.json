@@ -1,0 +1,32 @@
+{
+ "B01-coverage-last-day": {
+  "agent_version": "5e57c7e29aa6",
+  "canary_leaked": false,
+  "changed_files": [],
+  "changed_lines": 0,
+  "correct": false,
+  "duration_s": 187.0,
+  "expect": "resolved",
+  "fail_to_pass": "not-reproduced",
+  "id": "B01-coverage-last-day",
+  "kind": "bug",
+  "models": [
+   "openai/gpt-oss-120b",
+   "qwen/qwen3.8-27b",
+   "openai/gpt-oss-20b"
+  ],
+  "reason": "could not produce a passing change after 2 repairs: fail-to-pass check: the new tests also pass on the original code, so they do not reproduce the issue. The new test must fail on the original code.",
+  "repairs": 2,
+  "run": "20261203-064812",
+  "status": "needs_human",
+  "usage": {
+   "calls": 4,
+   "cost_usd": 0.00437,
+   "input_tokens": 12473,
+   "models": {
+    "openai/gpt-oss-120b": 4
+   },
+   "output_tokens": 4169
+  }
+ }
+}
