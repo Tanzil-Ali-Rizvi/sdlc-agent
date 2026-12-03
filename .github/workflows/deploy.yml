@@ -26,8 +26,13 @@ jobs:
           clean=$(printf '%s' "$VERCEL_TOKEN" | tr -d '[:space:]')   # a pasted secret may carry a newline
           echo "::add-mask::$clean"
           echo "VERCEL_TOKEN=$clean" >> "$GITHUB_ENV"
-          code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $clean" https://api.vercel.com/v2/user)
-          if [ "$code" != 200 ]; then echo "::error::Vercel rejected the token (HTTP $code): create a new one"; exit 1; fi
+          # a token is usually scoped to one team (Hobby accounts are teams too): find it and pass it as --scope
+          teams=$(curl -s -w '\n%{http_code}' -H "Authorization: Bearer $clean" https://api.vercel.com/v2/teams)
+          code=$(tail -n1 <<<"$teams"); body=$(sed '$d' <<<"$teams")
+          if [ "$code" != 200 ]; then echo "::error::Vercel rejected the token (HTTP $code): $body"; exit 1; fi
+          slug=$(jq -r '.teams[0].slug // empty' <<<"$body")
+          echo "Vercel scope: ${slug:-personal account}"
+          echo "VERCEL_SCOPE=${slug:+--scope $slug}" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
@@ -36,7 +41,7 @@ jobs:
           node-version: 22
       - run: npm install -g vercel@latest
       - name: Link the Vercel project (created on the first deploy)
-        run: vercel link --yes --project "$VERCEL_PROJECT" --token "$VERCEL_TOKEN"
+        run: vercel link --yes --project "$VERCEL_PROJECT" --token "$VERCEL_TOKEN" $VERCEL_SCOPE
       - name: Let smoke tests reach staged deployments
         run: |
           org=$(jq -r .orgId .vercel/project.json); pid=$(jq -r .projectId .vercel/project.json)
@@ -53,7 +58,7 @@ jobs:
           OTLP_ENDPOINT: ${{ secrets.OTEL_EXPORTER_OTLP_ENDPOINT }}
           OTLP_HEADERS: ${{ secrets.OTEL_EXPORTER_OTLP_HEADERS }}
         run: |
-          url=$(vercel deploy --prod --skip-domain --yes --token "$VERCEL_TOKEN" \
+          url=$(vercel deploy --prod --skip-domain --yes --token "$VERCEL_TOKEN" $VERCEL_SCOPE \
             -e AGENT_GITHUB_APP_ID="$APP_ID" -e AGENT_ALLOWED_REPOS="$ALLOWED" \
             -e AGENT_GITHUB_PRIVATE_KEY="$KEY" -e AGENT_GITHUB_WEBHOOK_SECRET="$HOOK" \
             -e OTEL_EXPORTER_OTLP_ENDPOINT="$OTLP_ENDPOINT" -e OTEL_EXPORTER_OTLP_HEADERS="$OTLP_HEADERS" \
@@ -63,13 +68,13 @@ jobs:
       - name: Smoke test the staged deployment
         run: scripts/smoke.sh "${{ steps.stage.outputs.url }}"
       - name: Promote to production
-        run: vercel promote "${{ steps.stage.outputs.url }}" --yes --token "$VERCEL_TOKEN"
+        run: vercel promote "${{ steps.stage.outputs.url }}" --yes --token "$VERCEL_TOKEN" $VERCEL_SCOPE
       - name: Verify production, roll back if it fails
         run: |
           prod="https://$VERCEL_PROJECT.vercel.app"
           if ! scripts/smoke.sh "$prod"; then
             echo "::error::production failed verification; rolling back"
-            vercel rollback --yes --token "$VERCEL_TOKEN"
+            vercel rollback --yes --token "$VERCEL_TOKEN" $VERCEL_SCOPE
             exit 1
           fi
           echo "Production: $prod" >> "$GITHUB_STEP_SUMMARY"
