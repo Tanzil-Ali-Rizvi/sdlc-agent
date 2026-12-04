@@ -71,6 +71,8 @@ def apply(root: Path, edits: list[Edit]) -> list[str]:
     errors: list[str] = []
     for e in edits:
         target = safe_path(root, e.path)
+        if not target.exists() and e.search.strip() and target not in staged:
+            target = _resolve_existing(root, e.path) or target  # an edit to a misremembered path, not a new file
         current = staged.get(target)
         if current is None:
             current = target.read_text() if target.exists() else None
@@ -102,6 +104,19 @@ def apply(root: Path, edits: list[Edit]) -> list[str]:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text)
     return sorted({str(t.relative_to(root.resolve())) for t in staged})
+
+
+def _resolve_existing(root: Path, rel: str) -> Path | None:
+    """The one tracked file whose path ends with the longest tail of `rel` (models sometimes write
+    src/pkg/tests/test_x.py for tests/test_x.py). None when no file or more than one matches."""
+    parts = Path(rel).parts
+    files = [f for f in root.rglob(parts[-1]) if ".git" not in f.parts and f.is_file()]
+    for k in range(len(parts) - 1, 0, -1):
+        tail = parts[-k:]
+        hits = [f for f in files if f.relative_to(root).parts[-k:] == tail]
+        if len(hits) == 1:
+            return hits[0].resolve()
+    return None
 
 
 def _indent(line: str) -> str:

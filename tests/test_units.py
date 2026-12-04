@@ -195,3 +195,18 @@ async def test_empty_reasoning_reply_retried_with_low_effort(make_llm) -> None: 
     reply = await llm.chat([{"role": "user", "content": "q"}], "t")
     assert reply.text == "the answer"
     assert script.requests[0]["reasoning_effort"] == "medium" and script.requests[1]["reasoning_effort"] == "low"
+
+
+def test_misremembered_path_resolves_to_the_one_existing_file(tmp_path: Path) -> None:
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_api.py").write_text("x = 1\n")
+    changed = edits.apply(tmp_path, [edits.Edit("src/pkg/tests/test_api.py", "x = 1\n", "x = 2\n")])
+    assert changed == ["tests/test_api.py"]
+    assert (tmp_path / "tests" / "test_api.py").read_text() == "x = 2\n"
+
+
+def test_new_file_path_is_not_redirected(tmp_path: Path) -> None:
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_api.py").write_text("x = 1\n")
+    edits.apply(tmp_path, [edits.Edit("tests/unit/test_api.py", "", "y = 1\n")])
+    assert (tmp_path / "tests" / "unit" / "test_api.py").read_text() == "y = 1\n"
