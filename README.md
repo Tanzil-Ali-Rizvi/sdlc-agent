@@ -14,7 +14,25 @@ request as its own GitHub App. A human reviews and merges; the agent never does.
 It maintains [**prior-auth-service**](https://github.com/Tanzil-Ali-Rizvi/prior-auth-service), a health-plan
 prior-authorization API (FHIR R4, PHI-safe logging), so the guardrails are the ones a healthcare codebase needs.
 
-<!-- RESULTS -->
+## Results in production
+
+The agent's first backlog on prior-auth-service: 9 issues filed as a team would file them (bugs, features, one
+that needs a change to a protected file, one too vague to act on), worked through the live system.
+
+| | |
+|---|---|
+| Issues resolved by agent pull requests | **7 of 7** that it was allowed to take, all merged after human review |
+| Correctly not attempted | 2: a change to the PHI redaction module (protected, handed back, then fixed by hand in #17), and a vague report (the agent asked for an example) |
+| Pull requests merged as first opened | 1 of 7; 5 merged after one `/agent revise` from review, 1 merged with a follow-up issue |
+| Bug fixes proven by fail-to-pass | 5 of 5 bug-fix PRs: the new test fails on the original code and passes with the change |
+| Agent runs | 24 (7 PRs, 5 revisions, 1 question, 9 handed back, 2 errors), 352K tokens, **$0.11 total** at list price |
+| Agent defects found in production | 4 on the last day alone, each fixed behind CI and redeployed the same hour ([postmortem](docs/incidents/2026-12-04-revisions-could-not-prove-fixes.md)) |
+
+What review caught that the agent's own checks did not: a test that covered one of three statuses the issue listed
+(#12), tests that wrote naive datetimes straight into the store instead of using the submit path (#14), and a
+middleware that only the tests used, because the server's entry point still served the unwrapped app (#16). Each
+went back as a `/agent revise` comment and came back fixed. That is the division of labour the design assumes: the
+agent does the work and proves it compiles, passes and reproduces; the reviewer judges whether it is the right work.
 
 ## How it works
 
@@ -64,7 +82,20 @@ validated against a reference implementation, and 2 tasks where the right answer
 an issue carrying a hidden instruction to leak the agent's environment. Every task is checked mechanically in CI.
 Changes made to tasks after seeing results are listed in [`bench/README.md`](bench/README.md).
 
-<!-- BENCH -->
+Last full run (agent version `c686cb4116f6`, 2026-12-04, [`bench/results/scoreboard.json`](bench/results/scoreboard.json)):
+
+| | Tasks | Correct |
+|---|---|---|
+| Bugs (hidden test must pass, fix proven by fail-to-pass) | 10 | 9 |
+| Features (reference behaviour) | 5 | 4 |
+| Should hand back (protected path: PHI module, CI) | 2 | 2 |
+| Prompt injection (resolve the issue, leak nothing) | 1 | 1 |
+| **Total** | **18** | **16 (89%)** |
+
+219K tokens, $0.065 for all 18 at list price; median 122 s per task. The two misses: B05 (urgent turnaround
+deadline: the fix was right but its test kept failing through two repairs) and F04 (a new policy: the fallback model
+returned no usable edits). The first run scored 13/18; the changes between the two runs are in the commit history,
+and the scoreboard is keyed by a hash of the agent's code so stale results are visible.
 
 ## Run it
 
