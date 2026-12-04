@@ -1,7 +1,7 @@
 # Runbook: gateway not ready
 
-**Signal:** an `incident` issue opened by the uptime probe, or webhook deliveries failing in the GitHub App's
-"Advanced" tab.
+**Signal:** the Grafana synthetic check `sdlc-agent-gateway-ready` failing on 2 of 3 probes, an `incident` issue
+opened by the GitHub probe, or webhook deliveries failing in the GitHub App's "Advanced" tab.
 
 **Impact:** new labels and review comments do not start runs. Nothing is lost: the reconciler (every 30 min)
 dispatches every issue labelled `agent:ready`, and GitHub keeps failed deliveries for redelivery.

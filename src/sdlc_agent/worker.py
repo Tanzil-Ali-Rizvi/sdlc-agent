@@ -130,6 +130,10 @@ class Worker:
         out: dict[str, Any] = {"status": r.status, "reason": r.reason, "duration_s": r.duration_s, "usage": r.usage,
                                "trace_id": r.trace_id, "checks": r.checks, "fail_to_pass": r.fail_to_pass,
                                "repairs": r.repairs, "steps": r.steps}  # fmt: skip
+        try:  # the final diff goes into the run's result artifact (never into logs): what was tried, for debugging
+            out["diff"] = ws.diff()[:30000]
+        except Exception:  # noqa: BLE001
+            out["diff"] = ""
         run_url = self.run_url or (f"{self.public_url}/runs/{job.id}" if self.public_url else "")
         target = pr_number or issue.number
         if r.status == "ready":
