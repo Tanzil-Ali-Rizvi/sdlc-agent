@@ -26,7 +26,7 @@ that needs a change to a protected file, one too vague to act on), worked throug
 | Pull requests merged as first opened | 1 of 7; 5 merged after one `/agent revise` from review, 1 merged with a follow-up issue |
 | Bug fixes proven by fail-to-pass | 5 of 5 bug-fix PRs: the new test fails on the original code and passes with the change |
 | Agent runs | 24 (7 PRs, 5 revisions, 1 question, 9 handed back, 2 errors), 352K tokens, **$0.11 total** at list price |
-| Agent defects found in production | 4 on the last day alone, each fixed behind CI and redeployed the same hour ([postmortem](docs/incidents/2026-12-04-revisions-could-not-prove-fixes.md)) |
+| Agent defects found in production | 4 in one afternoon, each fixed behind CI and redeployed the same hour ([postmortem](docs/incidents/2026-12-04-revisions-could-not-prove-fixes.md)) |
 
 What review caught that the agent's own checks did not: a test that covered one of three statuses the issue listed
 (#12), tests that wrote naive datetimes straight into the store instead of using the submit path (#14), and a
