@@ -53,6 +53,9 @@ def summary_md(job: Job, result: dict[str, Any]) -> str:
     for st in result.get("steps") or []:
         detail = ", ".join(f"{k}={v}" for k, v in st.items() if k not in ("step", "t"))
         lines.append(f"| {st['step']} | {st['t']} | {detail.replace('|', '/')[:200]} |")
+    if result.get("diff"):  # code only (PHI never reaches the diff: the policy blocks SSN-shaped data and the like)
+        diff = result["diff"][:12000]
+        lines += ["", "<details><summary>Final diff</summary>", "", "```diff", diff, "```", "</details>"]
     return "\n".join(lines)
 
 
