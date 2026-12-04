@@ -20,6 +20,7 @@ from pathlib import Path
 
 MARKER = re.compile(r"^<<<<<<< SEARCH\n(?P<search>.*?)^=======\n(?P<replace>.*?)^>>>>>>> REPLACE[ \t]*$", re.M | re.S)
 DELETE = re.compile(r"^`*DELETE:?\s+`?(?P<path>[\w./-]+)`?\s*$", re.M)
+STRAY = re.compile(r"^(?:<<<<<<<|=======|>>>>>>>)(?: |$)", re.M)  # a marker line left inside a section
 PATHLIKE = re.compile(r"^[\w./-]+\.[A-Za-z0-9]+$|^[\w./-]*/[\w.-]+$")
 
 
@@ -53,12 +54,22 @@ def parse(text: str) -> list[Edit]:
         path = _path_before(text, m.start()) or last  # consecutive blocks for one file may omit the path
         if not path:
             continue
-        edits.append(Edit(path=path, search=m["search"], replace=m["replace"]))
+        edits.append(Edit(path=path, search=_trim(m["search"]), replace=_trim(m["replace"])))
         last = path
     outside = MARKER.sub("", text or "")  # a DELETE line inside a block is file content, not a directive
     for m in DELETE.finditer(outside):
         edits.append(Edit(path=m["path"].removeprefix("./"), search="", replace="", delete=True))
     return edits
+
+
+def _trim(section: str) -> str:
+    """Drop marker lines models repeat at the edges of a section (a second ======= before >>>>>>> REPLACE)."""
+    lines = section.splitlines(keepends=True)
+    while lines and STRAY.match(lines[-1]):
+        lines.pop()
+    while lines and STRAY.match(lines[0]):
+        lines.pop(0)
+    return "".join(lines)
 
 
 def safe_path(root: Path, rel: str) -> Path:
@@ -76,6 +87,10 @@ def apply(root: Path, edits: list[Edit]) -> list[str]:
     errors: list[str] = []
     for e in edits:
         target = safe_path(root, e.path)
+        if STRAY.search(e.replace):
+            errors.append(f"{e.path}: a REPLACE section contains a <<<<<<< / ======= / >>>>>>> line; write exactly "
+                          "one ======= between SEARCH and REPLACE")  # fmt: skip
+            continue
         if e.delete:
             target = target if target.exists() else (_resolve_existing(root, e.path) or target)
             if not target.is_file():

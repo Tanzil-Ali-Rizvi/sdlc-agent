@@ -238,3 +238,16 @@ def test_pr_may_delete_test_files_it_added() -> None:
     diff = "diff --git a/tests/test_new.py b/tests/test_new.py\ndeleted file mode 100644\nindex 1..0\n--- a/tests/test_new.py\n"
     assert not policy.check_diff(diff, ["tests/test_new.py"], 5, CONTRACT).ok
     assert policy.check_diff(diff, ["tests/test_new.py"], 5, CONTRACT, frozenset({"tests/test_new.py"})).ok
+
+
+def test_doubled_separator_is_not_written_into_the_file(tmp_path: Path) -> None:
+    (tmp_path / "a.py").write_text("import os\n")
+    text = "a.py\n<<<<<<< SEARCH\nimport os\n=======\nimport os\nimport re\n=======\n>>>>>>> REPLACE\n"
+    edits.apply(tmp_path, edits.parse(text))
+    assert (tmp_path / "a.py").read_text() == "import os\nimport re\n"
+
+
+def test_marker_inside_replacement_is_rejected(tmp_path: Path) -> None:
+    (tmp_path / "a.py").write_text("x = 1\n")
+    with pytest.raises(edits.EditError, match="======="):
+        edits.apply(tmp_path, [edits.Edit("a.py", "x = 1\n", "x = 2\n=======\ny = 3\n")])
