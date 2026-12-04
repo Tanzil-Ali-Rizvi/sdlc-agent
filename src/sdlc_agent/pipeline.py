@@ -97,6 +97,7 @@ class Pipeline:
         self.max_repairs, self.timeout = max_repairs, timeout
         self.result = RunResult(status="running")
         self.edited: set[str] = set()
+        self.candidates: list[str] = []  # files shown to the model in the current edit
 
     def step(self, name: str, **info: Any) -> None:
         self.result.steps.append({"step": name, "t": round(time.monotonic() - self.t0, 1), **info})
@@ -243,15 +244,20 @@ class Pipeline:
             )
         msgs = [{"role": "system", "content": prompts.EDIT}, {"role": "user", "content": user}]
         purpose = "edit" if not feedback else "repair"
+        self.candidates = files
         reply = await self.llm.chat(msgs, purpose, max_tokens=2000)
-        if not edits.parse(reply.text):  # usually the output limit was spent on reasoning: one retry with more room
+        if not self._parse(reply.text):  # usually the output limit was spent on reasoning: one retry with more room
             self.step("edit_retry", reason="no edit blocks in the reply", model=reply.model,
-                      reply_chars=len(reply.text), output_tokens=reply.output_tokens)  # fmt: skip
+                      reply_chars=len(reply.text), output_tokens=reply.output_tokens,
+                      reply_head=reply.text[:160].replace("\n", " / "))  # fmt: skip
             reply = await self.llm.chat(msgs, purpose, max_tokens=3200)
         return reply.text
 
+    def _parse(self, reply: str) -> list[edits.Edit]:
+        return edits.parse(reply, self.ws.path, self.candidates)
+
     def _apply(self, reply: str) -> str | None:
-        blocks = edits.parse(reply)
+        blocks = self._parse(reply)
         if not blocks:
             return "no SEARCH/REPLACE blocks were found in your reply; use the exact format"
         try:

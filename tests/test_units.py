@@ -251,3 +251,10 @@ def test_marker_inside_replacement_is_rejected(tmp_path: Path) -> None:
     (tmp_path / "a.py").write_text("x = 1\n")
     with pytest.raises(edits.EditError, match="======="):
         edits.apply(tmp_path, [edits.Edit("a.py", "x = 1\n", "x = 2\n=======\ny = 3\n")])
+
+
+def test_block_without_path_goes_to_the_one_file_that_has_its_text(tmp_path: Path) -> None:
+    (tmp_path / "a.py").write_text("x = 1\n")
+    (tmp_path / "b.py").write_text("y = 1\n")
+    text = "Here is the fix:\n<<<<<<< SEARCH\ny = 1\n=======\ny = 2\n>>>>>>> REPLACE\n"
+    assert [e.path for e in edits.parse(text, tmp_path, ["a.py", "b.py"])] == ["b.py"]

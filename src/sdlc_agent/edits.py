@@ -47,11 +47,15 @@ def _path_before(text: str, start: int) -> str:
     return ""
 
 
-def parse(text: str) -> list[Edit]:
+def parse(text: str, root: Path | None = None, candidates: list[str] | None = None) -> list[Edit]:
+    """`root` and `candidates`: for a block with no path at all, use the one candidate file containing its SEARCH
+    text (models often drop the path in a repair, when only one file is in play)."""
     edits: list[Edit] = []
     last = ""
     for m in MARKER.finditer(text or ""):
         path = _path_before(text, m.start()) or last  # consecutive blocks for one file may omit the path
+        if not path and root is not None and candidates:
+            path = _owner(root, candidates, _trim(m["search"]))
         if not path:
             continue
         edits.append(Edit(path=path, search=_trim(m["search"]), replace=_trim(m["replace"])))
@@ -60,6 +64,14 @@ def parse(text: str) -> list[Edit]:
     for m in DELETE.finditer(outside):
         edits.append(Edit(path=m["path"].removeprefix("./"), search="", replace="", delete=True))
     return edits
+
+
+def _owner(root: Path, candidates: list[str], search: str) -> str:
+    want = search.strip()
+    if not want:
+        return ""
+    hits = [c for c in candidates if (root / c).is_file() and want in (root / c).read_text()]
+    return hits[0] if len(hits) == 1 else ""
 
 
 def _trim(section: str) -> str:
