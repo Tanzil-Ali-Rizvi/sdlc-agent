@@ -3,7 +3,7 @@ name: Reconcile
 # runs whose runner died (agent:working for longer than a run can take).
 on:
   schedule:
-    - cron: "17,47 * * * *"
+    - cron: "17,47 * * * *"   # every 30 min
   workflow_dispatch:
 permissions:
   contents: read
