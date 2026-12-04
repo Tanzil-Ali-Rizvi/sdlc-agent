@@ -49,12 +49,16 @@ def check_plan(files: list[str], contract: Contract) -> Verdict:
     return v
 
 
-def check_diff(diff: str, changed: list[str], changed_lines: int, contract: Contract) -> Verdict:
+def check_diff(diff: str, changed: list[str], changed_lines: int, contract: Contract,
+               may_delete: frozenset[str] = frozenset()) -> Verdict:  # fmt: skip
+    """`may_delete`: test files this pull request itself added (a revision may move or remove those)."""
     v = check_plan(changed, contract)
     if changed_lines > contract.max_changed_lines:
         v.blocked.append(f"{changed_lines} changed lines, above the limit of {contract.max_changed_lines}")
     deleted_tests = re.findall(r"^deleted file mode .*\n.*\n--- a/(tests?/\S+)", diff, re.M)
     for t in deleted_tests:
+        if t in may_delete:
+            continue
         v.blocked.append(f"deletes test file {t}")
     removed_asserts = len(re.findall(r"^-\s+assert\b", diff, re.M))
     added_asserts = len(re.findall(r"^\+\s+assert\b", diff, re.M))

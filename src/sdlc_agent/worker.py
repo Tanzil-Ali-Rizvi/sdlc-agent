@@ -117,11 +117,11 @@ class Worker:
         issue_no = int(m.group(1)) if m else job.number
         data = repo.issue(issue_no)
         repo.clone(tmp / "repo", branch=branch)
+        base_ref = repo.fetch_base(tmp / "repo", pr["base"]["ref"])
         ws = Workspace(tmp / "repo")
         issue = Issue(issue_no, data["title"], data.get("body") or "", feedback=job.payload.get("feedback", ""))
-        result = await Pipeline(ws, self.llm(), tmp / "scratch", self.s.max_repairs, self.s.command_timeout_s).run(
-            issue
-        )
+        pipeline = Pipeline(ws, self.llm(), tmp / "scratch", self.s.max_repairs, self.s.command_timeout_s, base_ref)
+        result = await pipeline.run(issue)
         out = self._publish(repo, ws, job, issue, result, pr["base"]["ref"], branch, new_pr=False, pr_number=job.number)
         return out
 

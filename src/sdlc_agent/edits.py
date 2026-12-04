@@ -2,7 +2,7 @@
 
 The model never rewrites whole files: it quotes the lines it wants to change and gives their replacement. A block
 whose SEARCH text is not found exactly once is rejected with a precise error, which goes back to the model, rather
-than being applied approximately. An empty SEARCH creates a new file.
+than being applied approximately. An empty SEARCH creates a new file; a line `DELETE path/to/file` removes one.
 
     path/to/file.py
     <<<<<<< SEARCH
@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 MARKER = re.compile(r"^<<<<<<< SEARCH\n(?P<search>.*?)^=======\n(?P<replace>.*?)^>>>>>>> REPLACE[ \t]*$", re.M | re.S)
+DELETE = re.compile(r"^`*DELETE:?\s+`?(?P<path>[\w./-]+)`?\s*$", re.M)
 PATHLIKE = re.compile(r"^[\w./-]+\.[A-Za-z0-9]+$|^[\w./-]*/[\w.-]+$")
 
 
@@ -27,6 +28,7 @@ class Edit:
     path: str
     search: str
     replace: str
+    delete: bool = False
 
 
 class EditError(ValueError):
@@ -53,6 +55,9 @@ def parse(text: str) -> list[Edit]:
             continue
         edits.append(Edit(path=path, search=m["search"], replace=m["replace"]))
         last = path
+    outside = MARKER.sub("", text or "")  # a DELETE line inside a block is file content, not a directive
+    for m in DELETE.finditer(outside):
+        edits.append(Edit(path=m["path"].removeprefix("./"), search="", replace="", delete=True))
     return edits
 
 
@@ -67,12 +72,22 @@ def safe_path(root: Path, rel: str) -> Path:
 
 def apply(root: Path, edits: list[Edit]) -> list[str]:
     """Apply all edits or none. Returns the changed paths."""
-    staged: dict[Path, str] = {}
+    staged: dict[Path, str | None] = {}  # None: delete the file
     errors: list[str] = []
     for e in edits:
         target = safe_path(root, e.path)
+        if e.delete:
+            target = target if target.exists() else (_resolve_existing(root, e.path) or target)
+            if not target.is_file():
+                errors.append(f"{e.path}: cannot delete, the file does not exist")
+            else:
+                staged[target] = None
+            continue
         if not target.exists() and e.search.strip() and target not in staged:
             target = _resolve_existing(root, e.path) or target  # an edit to a misremembered path, not a new file
+        if target in staged and staged[target] is None:
+            errors.append(f"{e.path}: the file is deleted in this change; do not also edit it")
+            continue
         current = staged.get(target)
         if current is None:
             current = target.read_text() if target.exists() else None
@@ -101,6 +116,9 @@ def apply(root: Path, edits: list[Edit]) -> list[str]:
     if errors:
         raise EditError("\n".join(errors))
     for target, text in staged.items():
+        if text is None:
+            target.unlink()
+            continue
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text)
     return sorted({str(t.relative_to(root.resolve())) for t in staged})

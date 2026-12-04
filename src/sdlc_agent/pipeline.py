@@ -89,8 +89,11 @@ def parse_json(text: str) -> dict[str, Any]:
 
 
 class Pipeline:
-    def __init__(self, ws: Workspace, llm: LLM, scratch: Path, max_repairs: int = 2, timeout: int = 300):
-        self.ws, self.llm, self.scratch = ws, llm, scratch
+    def __init__(self, ws: Workspace, llm: LLM, scratch: Path, max_repairs: int = 2, timeout: int = 300,
+                 base_ref: str = "HEAD"):  # fmt: skip
+        """`base_ref`: the code before this change. HEAD for an issue; the pull request's base when revising, so
+        fail-to-pass compares against the code without the fix and the whole pull request counts as the change."""
+        self.ws, self.llm, self.scratch, self.base_ref = ws, llm, scratch, base_ref
         self.max_repairs, self.timeout = max_repairs, timeout
         self.result = RunResult(status="running")
         self.edited: set[str] = set()
@@ -193,14 +196,14 @@ class Pipeline:
                 )
             r.repairs += 1
             feedback_for_model = problem
-            files = list(dict.fromkeys(sorted(self.edited) + files))
+            files = existing(self.ws, list(dict.fromkeys(sorted(self.edited) + files)))
             self.step("repair", attempt=r.repairs, problem=problem[:200])
 
         # policy on the real diff
         diff = self.ws.diff()
         r.changed_files = self.ws.changed_files()
         r.changed_lines = self.ws.changed_lines()
-        verdict = policy.check_diff(diff, r.changed_files, r.changed_lines, contract)
+        verdict = policy.check_diff(diff, r.changed_files, r.changed_lines, contract, self._added_by_pr())
         r.warnings += verdict.warnings
         r.labels = verdict.labels
         self.step("policy", ok=str(verdict.ok), changed_lines=r.changed_lines)
@@ -276,12 +279,24 @@ class Pipeline:
         if not any(is_test(f) for f in changed) and r.kind in ("bug", "feature"):
             return "no test was added or changed: add a test that covers the change"
         if r.kind == "bug":
-            status, detail = sandbox.fail_to_pass(changed)
+            status, detail = sandbox.fail_to_pass(sorted(set(changed) | set(self._pr_files())), self.base_ref)
             r.fail_to_pass = status
             self.step("fail_to_pass", status=status)
             if status != "pass":
                 return f"fail-to-pass check: {detail}. The new test must fail on the original code."
         return None
+
+    def _pr_files(self) -> list[str]:
+        """Files the pull request already changes (empty for a new change)."""
+        if self.base_ref == "HEAD":
+            return []
+        return [f for f in self.ws.git("diff", "--name-only", self.base_ref, "HEAD").splitlines() if f]
+
+    def _added_by_pr(self) -> frozenset[str]:
+        if self.base_ref == "HEAD":
+            return frozenset()
+        out = self.ws.git("diff", "--name-only", "--diff-filter=A", self.base_ref, "HEAD")
+        return frozenset(f for f in out.splitlines() if f)
 
     async def _review(self, issue_text: str) -> str | None:
         r = self.result

@@ -34,8 +34,9 @@ exact lines copied from the file, including indentation and enough context to be
 =======
 the replacement lines
 >>>>>>> REPLACE
-To create a new file, use an empty SEARCH section. Keep each SEARCH short (a few lines) and copied character for
-character from the file shown. Do not output anything else."""
+To create a new file, use an empty SEARCH section. To delete a file, only when the reviewer asks for it, write a
+line "DELETE path/to/file" (never delete a test file that existed before this pull request). Keep each SEARCH
+short (a few lines) and copied character for character from the file shown. Do not output anything else."""
 
 REVIEW = """You are reviewing a pull request written by an automated agent, before a human sees it. You get the
 issue, the diff, and the results of the repository's checks. Judge whether the diff actually resolves the issue,

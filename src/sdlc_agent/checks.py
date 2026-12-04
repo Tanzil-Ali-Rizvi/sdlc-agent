@@ -78,9 +78,10 @@ class Sandbox:
     def run_tests(self, files: list[str]) -> Result:
         return self.run(f"{self.contract.checks['test']} {' '.join(files)}")
 
-    def fail_to_pass(self, changed: list[str]) -> tuple[str, str]:
+    def fail_to_pass(self, changed: list[str], original: str = "HEAD") -> tuple[str, str]:
         """Returns (status, detail). status: 'pass' (fails before, passes after), 'no-test', 'not-reproduced',
-        'fails-after'."""
+        'fails-after'. `original` is the code before the change: HEAD for a new change, the base branch when
+        revising a pull request whose fix is already committed."""
         tests = [f for f in changed if is_test(f) and (self.ws.path / f).exists()]
         if not tests:
             return "no-test", "no test file was added or changed"
@@ -90,12 +91,13 @@ class Sandbox:
         source = [f for f in changed if not is_test(f)]
         saved: dict[str, str | None] = {}
         try:
-            for f in source:  # put the original code back, keep the new tests
+            for f in source:  # put the original code back, keep the new tests (worktree only: the index is untouched)
                 p = self.ws.path / f
                 saved[f] = p.read_text() if p.exists() else None
-                tracked = self.ws.git("ls-files", "--error-unmatch", f, check=False).strip()
-                if tracked:
-                    self.ws.git("checkout", "HEAD", "--", f)
+                in_original = self.ws.git("ls-tree", "--name-only", original, "--", f, check=False).strip() == f
+                if in_original:
+                    p.parent.mkdir(parents=True, exist_ok=True)
+                    p.write_text(self.ws.git("show", f"{original}:{f}"))
                 elif p.exists():
                     p.unlink()
             before = self.run_tests(tests)

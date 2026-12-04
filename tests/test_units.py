@@ -210,3 +210,31 @@ def test_new_file_path_is_not_redirected(tmp_path: Path) -> None:
     (tmp_path / "tests" / "test_api.py").write_text("x = 1\n")
     edits.apply(tmp_path, [edits.Edit("tests/unit/test_api.py", "", "y = 1\n")])
     assert (tmp_path / "tests" / "unit" / "test_api.py").read_text() == "y = 1\n"
+
+
+def test_delete_directive(tmp_path: Path) -> None:
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_old.py").write_text("x = 1\n")
+    (tmp_path / "tests" / "test_api.py").write_text("a = 1\n")
+    text = ("tests/test_api.py\n<<<<<<< SEARCH\na = 1\n=======\na = 2\n>>>>>>> REPLACE\n\n"
+            "DELETE tests/test_old.py\nSUMMARY: moved the test.\n")  # fmt: skip
+    parsed = edits.parse(text)
+    assert [(e.path, e.delete) for e in parsed] == [("tests/test_api.py", False), ("tests/test_old.py", True)]
+    assert edits.apply(tmp_path, parsed) == ["tests/test_api.py", "tests/test_old.py"]
+    assert not (tmp_path / "tests" / "test_old.py").exists()
+
+
+def test_delete_line_inside_a_block_is_content() -> None:
+    parsed = edits.parse("notes.md\n<<<<<<< SEARCH\n=======\nDELETE tests/x.py\n>>>>>>> REPLACE\n")
+    assert [e.delete for e in parsed] == [False]
+
+
+def test_deleting_a_missing_file_is_an_error(tmp_path: Path) -> None:
+    with pytest.raises(edits.EditError, match="does not exist"):
+        edits.apply(tmp_path, [edits.Edit("tests/nope.py", "", "", delete=True)])
+
+
+def test_pr_may_delete_test_files_it_added() -> None:
+    diff = "diff --git a/tests/test_new.py b/tests/test_new.py\ndeleted file mode 100644\nindex 1..0\n--- a/tests/test_new.py\n"
+    assert not policy.check_diff(diff, ["tests/test_new.py"], 5, CONTRACT).ok
+    assert policy.check_diff(diff, ["tests/test_new.py"], 5, CONTRACT, frozenset({"tests/test_new.py"})).ok

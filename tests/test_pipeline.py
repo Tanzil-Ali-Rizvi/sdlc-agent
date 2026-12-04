@@ -143,3 +143,30 @@ async def test_quota_exhausted_defers(repo: Path, tmp_path: Path, make_llm) -> N
     llm, _ = make_llm([daily, daily])
     result = await Pipeline(Workspace(repo), llm, tmp_path / "s").run(ISSUE)
     assert result.status == "deferred"
+
+
+async def test_revision_moves_the_test_and_still_proves_the_fix(repo: Path, tmp_path: Path, make_llm) -> None:  # type: ignore[no-untyped-def]
+    """Revising a pull request: the fix is already committed on the branch, so fail-to-pass must compare against the
+    base branch, and the reviewer's request to move the test into the existing file (deleting the one the pull
+    request added) is allowed."""
+    from conftest import git
+
+    plant_bug(repo)
+    base = git(repo, "rev-parse", "HEAD").strip()
+    git(repo, "checkout", "-qb", "agent/issue-7-coverage")
+    plant(repo, "src/priorauth/models.py", "day < self.end)", "day <= self.end)")
+    added = repo / "tests" / "test_last_day.py"
+    added.write_text("from priorauth.models import Outcome\nfrom test_rules import run\n\n\n"
+                     "def test_last_day() -> None:\n"
+                     '    assert run(coverage_end="2026-03-31", served="2026-03-31").outcome is Outcome.APPROVED\n')  # fmt: skip
+    git(repo, "add", "-A")
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "agent PR")
+    move = FIX.split("tests/test_rules.py", 1)[1].replace("SUMMARY: The coverage end date is now inclusive.", "")
+    revision = "tests/test_rules.py" + move + "\nDELETE tests/test_last_day.py\nSUMMARY: Moved the test."
+    plan = PLAN.replace('"files_to_change": [', '"files_to_change": ["tests/test_last_day.py", ')
+    llm, _ = make_llm([plan, revision, REVIEW_OK])
+    issue = Issue(7, ISSUE.title, ISSUE.body, feedback="Put the test in tests/test_rules.py; remove test_last_day.py.")
+    result = await Pipeline(Workspace(repo), llm, tmp_path / "scratch", base_ref=base).run(issue)
+    assert result.status == "ready", result.reason
+    assert result.fail_to_pass == "pass"
+    assert not added.exists()

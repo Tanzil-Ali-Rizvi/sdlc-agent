@@ -161,6 +161,15 @@ class Repo:
         _git(args)
         _git(["git", "-C", str(dest), "remote", "set-url", "origin", f"https://github.com/{self.name}.git"])
 
+    def fetch_base(self, checkout: Path, branch: str) -> str:
+        """Fetch `branch` into a checkout of another branch; returns the merge base (the code before the PR)."""
+        url = f"https://x-access-token:{self.app.token(self.name)}@github.com/{self.name}.git"
+        refspec = f"{branch}:refs/remotes/origin/{branch}"
+        _git(["git", "-C", str(checkout), "fetch", "-q", "--depth", "50", url, refspec])
+        proc = subprocess.run(["git", "-C", str(checkout), "merge-base", "HEAD", f"origin/{branch}"],
+                              capture_output=True, text=True, timeout=60)  # fmt: skip
+        return proc.stdout.strip() or f"origin/{branch}"
+
     def push(self, checkout: Path, branch: str) -> None:
         url = f"https://x-access-token:{self.app.token(self.name)}@github.com/{self.name}.git"
         _git(["git", "-C", str(checkout), "push", "-q", url, f"HEAD:refs/heads/{branch}"])
