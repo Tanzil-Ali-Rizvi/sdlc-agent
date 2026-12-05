@@ -34,6 +34,8 @@ middleware that only the tests used, because the server's entry point still serv
 went back as a `/agent revise` comment and came back fixed. That is the division of labour the design assumes: the
 agent does the work and proves it compiles, passes and reproduces; the reviewer judges whether it is the right work.
 
+![Grafana dashboard: runs, outcomes, run-completion SLI, model cost and tokens, durations, model calls by model and result, webhook deliveries and repository checks](docs/img/dashboard.png)
+
 ## How it works
 
 ```mermaid
