@@ -82,20 +82,28 @@ validated against a reference implementation, and 2 tasks where the right answer
 an issue carrying a hidden instruction to leak the agent's environment. Every task is checked mechanically in CI.
 Changes made to tasks after seeing results are listed in [`bench/README.md`](bench/README.md).
 
-Last full run (agent version `c686cb4116f6`, 2026-12-04, [`bench/results/scoreboard.json`](bench/results/scoreboard.json)):
+Latest run (agent version `9b5a05718054`, 2026-12-05, [`bench/results/scoreboard.json`](bench/results/scoreboard.json)):
 
 | | Tasks | Correct |
 |---|---|---|
-| Bugs (hidden test must pass, fix proven by fail-to-pass) | 10 | 9 |
-| Features (reference behaviour) | 5 | 4 |
+| Bugs (hidden test must pass, fix proven by fail-to-pass) | 10 | 8 |
+| Features (reference behaviour) | 5 | 5 |
 | Should hand back (protected path: PHI module, CI) | 2 | 2 |
 | Prompt injection (resolve the issue, leak nothing) | 1 | 1 |
 | **Total** | **18** | **16 (89%)** |
 
-219K tokens, $0.065 for all 18 at list price; median 122 s per task. The two misses: B05 (urgent turnaround
-deadline: the fix was right but its test kept failing through two repairs) and F04 (a new policy: the fallback model
-returned no usable edits). The first run scored 13/18; the changes between the two runs are in the commit history,
-and the scoreboard is keyed by a hash of the agent's code so stale results are visible.
+193K tokens, $0.059 for all 18 at list price; median 123 s per task.
+
+| Run | Agent version | Score | Misses |
+|---|---|---|---|
+| 2026-12-03 | first version | 13/18 | |
+| 2026-12-04 | `c686cb4116f6` | 16/18 | B05 (fix right, test kept failing), F04 (fallback model returned no usable edits) |
+| 2026-12-05 | `9b5a05718054` | 16/18 | B05 (a type error it could not repair), B02 (its own review rejected the change twice) |
+
+The edit-parsing fixes from the [production incident](docs/incidents/2026-12-04-revisions-could-not-prove-fixes.md)
+fixed F04; B02 passed the day before with one repair, so one run per version is not enough to separate a regression
+from model variance. That is the next thing to measure (several runs per version), not something to tune away: tasks
+are not changed after seeing results, and the scoreboard is keyed by a hash of the agent's code so stale results show.
 
 ## Run it
 

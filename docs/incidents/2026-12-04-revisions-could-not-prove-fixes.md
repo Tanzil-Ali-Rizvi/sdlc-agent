@@ -43,4 +43,4 @@ Severity: degraded (work delayed, nothing wrong shipped).
 | Marker lines trimmed from section edges; any left inside a replacement rejected with a message to the model | done |
 | Path-less blocks go to the one shown file containing their SEARCH text | done |
 | The run log records the start of a reply that had no usable blocks | done |
-| Re-run the benchmark on the fixed version | open |
+| Re-run the benchmark on the fixed version | done: 16/18 on `9b5a05718054` (F04 now passes; B02 missed, see the README) |
