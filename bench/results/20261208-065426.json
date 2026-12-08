@@ -1,0 +1,10 @@
+{
+ "run": "20261208-065426",
+ "agent_version": "9b5a05718054",
+ "models": [
+  "openai/gpt-oss-120b",
+  "qwen/qwen3.8-27b",
+  "openai/gpt-oss-20b"
+ ],
+ "tasks": []
+}
